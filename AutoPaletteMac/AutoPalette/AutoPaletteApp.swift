@@ -1,0 +1,69 @@
+import SwiftUI
+
+@main
+struct AutoPaletteApp: App {
+    @StateObject private var model = AppModel()
+    @StateObject private var rig = RigCheckModel()
+    @StateObject private var macroLib = MacroLibrary()
+
+    init() {
+        // A saved split-view height from a bigger window makes the next launch draw its content taller than the window, cut off top and bottom.
+        for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("NSSplitView Subview Frames") { UserDefaults.standard.removeObject(forKey: k) }
+    }
+
+    var body: some Scene {
+        WindowGroup("Genius Palette Pro") {
+            ContentView()
+                .environmentObject(model).environmentObject(rig).environmentObject(macroLib)
+                .appearance()
+                .tint(Theme.accent)
+                .groupBoxStyle(EosCard())
+                .buttonStyle(EosKey())
+                .background(Theme.bg)
+                .frame(minWidth: model.startOpen ? 0 : 1100, minHeight: model.startOpen ? 0 : 560)
+                .background(WindowSizer(startOpen: model.startOpen))
+        }
+        .defaultSize(width: 1800, height: 1050)
+        Window("About Genius Palette Pro", id: "about") { AboutView().appearance().background(Theme.bg) }
+            .windowResizability(.contentSize)
+        Window("Rig Check Cue List", id: "cuelist") {
+            RigCueListView().environmentObject(model).environmentObject(rig)
+                .tint(Theme.accent)
+        }
+        .defaultSize(width: 1000, height: 680)
+        Window("License", id: "licence") { LicenseView().appearance().background(Theme.bg).buttonStyle(EosKey()) }
+            .windowResizability(.contentSize)
+        Settings { SettingsView().environmentObject(model) }
+        .commands {
+            CommandGroup(replacing: .appInfo) { AboutMenuItem() }
+            CommandGroup(after: .appInfo) { if LicenseManager.available { LicenceMenuItem() } }
+            CommandGroup(replacing: .newItem) {
+                Button("New Show") { model.requestNewShow() }.keyboardShortcut("n")
+                Button("Open Show") { model.openProject() }.keyboardShortcut("o", modifiers: [.command, .shift])
+                Button("Save Show") { model.saveProject() }.keyboardShortcut("s")
+                Button("Save Show As") { model.saveProjectAs() }.keyboardShortcut("s", modifiers: [.command, .shift])
+                Button("Duplicate Show") { model.duplicateShow() }.disabled(model.projectURL == nil)
+                Menu("Revert To Backup") {
+                    ForEach(model.backupList, id: \.self) { b in Button(AppModel.backupStamp(b)) { model.restore(backup: b) } }
+                }.disabled(model.backupList.isEmpty)
+                Button("Start Window") { model.startOpen = true }
+                Divider()
+                Button("Import GDTF") { NotificationCenter.default.post(name: .openGDTF, object: nil) }
+                    .keyboardShortcut("o")
+            }
+        }
+    }
+}
+
+extension Notification.Name { static let openGDTF = Notification.Name("openGDTF") }
+
+
+struct AboutMenuItem: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View { Button("About Genius Palette Pro") { openWindow(id: "about") } }
+}
+
+struct LicenceMenuItem: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View { Button("Enter License") { openWindow(id: "licence") } }
+}

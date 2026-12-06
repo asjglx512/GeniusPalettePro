@@ -1,0 +1,241 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+func openAppSettings() { NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) }
+
+/// App-wide settings (⌘,). The Eos fixture library lives here: one zip from ETC feeds both the fixture personalities
+/// and the colour calibration, and is replaced whenever ETC publishes a new one.
+struct SettingsView: View {
+    @EnvironmentObject var m: AppModel
+    @State private var picking = false
+
+    private var version: String? {
+        guard let n = m.libraryName else { return nil }
+        let v = n.replacingOccurrences(of: ".zip", with: "").split(separator: "_").last.map(String.init)
+        return v
+    }
+
+    @State private var pickingShow = false
+    @AppStorage("gdtfShareUnlocked") private var unlockedShare = false
+    @State private var tab = "Eos Library"
+    private var tabs: [String] {
+        ["Eos Library", "Palette Steps"] + (unlockedShare ? ["GDTF Share"] : []) + ["Gel Numbers", "Eos Show File", "Console (OSC)", "Templates", "Appearance"]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 2) {
+                ForEach(tabs, id: \.self) { t in
+                    Button { tab = t } label: {
+                        Text(t).font(.system(size: 12, weight: tab == t ? .semibold : .regular)).lineLimit(1).fixedSize()
+                            .foregroundStyle(tab == t ? Theme.onAccent : Theme.inkDim)
+                            .padding(.horizontal, 10).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(tab == t ? Theme.accent : Color.clear))
+                    }.buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+            .background(RoundedRectangle(cornerRadius: 9).fill(Theme.wash(0.06)))
+            Group {
+                switch tab {
+                case "Eos Library": library
+                case "Palette Steps": paletteSteps
+                case "GDTF Share": GDTFShareView(c: m.share, store: m.gdtfStore)
+                case "Gel Numbers": gelNumbers
+                case "Eos Show File": showFile
+                case "Console (OSC)": console
+                case "Appearance": appearanceTab
+                default: templates
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .padding(20)
+        .frame(width: 780, height: 500)
+        .background(Theme.bg)
+        .appearance().tint(Theme.accent).groupBoxStyle(EosCard()).buttonStyle(EosKey())
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { r in
+            if case .success(let url) = r { m.importCalibration(url: url) }
+        }
+        .fileImporter(isPresented: $pickingShow, allowedContentTypes: [UTType(filenameExtension: "asc") ?? .plainText, .plainText]) { r in
+            if case .success(let url) = r { m.loadShow(url: url) }
+        }
+    }
+
+    @AppStorage("appearance") private var appearanceChoice = AppearanceChoice.system.rawValue
+    private var appearanceTab: some View {
+        HStack(spacing: 16) {
+            ForEach(AppearanceChoice.allCases, id: \.rawValue) { c in
+                let on = appearanceChoice == c.rawValue
+                Button { appearanceChoice = c.rawValue } label: {
+                    VStack(spacing: 8) {
+                        appearanceSwatch(c)
+                            .frame(width: 150, height: 96)
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.crCard))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.crCard).stroke(on ? Theme.accent : Theme.hairline, lineWidth: on ? 2.5 : 1))
+                        Text(c.rawValue).font(.system(size: 12, weight: on ? .semibold : .regular))
+                            .foregroundStyle(on ? Theme.ink : Theme.inkDim)
+                    }
+                }.buttonStyle(.plain)
+            }
+            Spacer()
+        }
+    }
+
+    private func pane(_ dark: Bool) -> some View {
+            let bg = dark ? Color(hex: 0x14161C) : Color(hex: 0xF5F5F7)
+            let card = dark ? Color(hex: 0x23262F) : Color.white
+            return ZStack(alignment: .topLeading) {
+                bg
+                VStack(alignment: .leading, spacing: 6) {
+                    Capsule().fill(Color(hex: 0xF5A524)).frame(width: 34, height: 8)
+                    RoundedRectangle(cornerRadius: 6).fill(card).frame(height: 44)
+                    HStack(spacing: 4) { ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 4).fill(card).frame(height: 14) } }
+                }.padding(10)
+            }
+    }
+
+    @ViewBuilder private func appearanceSwatch(_ c: AppearanceChoice) -> some View {
+        switch c {
+        case .light: pane(false)
+        case .dark: pane(true)
+        case .system: HStack(spacing: 0) { pane(false); pane(true) }
+        }
+    }
+
+    static let stepKeys = ["Zoom", "Iris", "Frost", "Focus", "CTO", "CTB", "CTC", "Tint", "Rotation", "Shutter Box", "Shutter Rotation", "Strobe", "Other Sweeps"]
+
+    private func stepRow(_ title: String, _ sel: Binding<Double>, off: Bool = true, options: [Double] = [5, 10, 20, 25]) -> some View {
+        HStack(spacing: 10) {
+            Text(title).font(.system(size: 12)).lineLimit(1)
+            Spacer(minLength: 6)
+            let opts: [Double] = (off ? [0] : []) + options
+            HStack(spacing: 2) {
+                ForEach(opts, id: \.self) { o in
+                    let on = sel.wrappedValue == o
+                    Button { sel.wrappedValue = o } label: {
+                        Text(o == 0 ? "Off" : "\(Int(o))%").font(.system(size: 11, weight: on ? .semibold : .regular)).lineLimit(1)
+                            .foregroundStyle(on ? Theme.onAccent : Theme.inkDim)
+                            .frame(maxWidth: .infinity).padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(on ? Theme.accent : Color.clear))
+                    }.buttonStyle(.plain)
+                }
+            }
+            .padding(2).background(RoundedRectangle(cornerRadius: 8).fill(Theme.wash(0.06)))
+            .frame(width: off ? 180 : 150)
+        }
+    }
+
+    private func stepGroup(_ title: String, _ keys: [String]) -> some View {
+        GroupBox(title) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 22), GridItem(.flexible())], alignment: .leading, spacing: 8) {
+                ForEach(keys, id: \.self) { k in stepRow(k, Binding(get: { m.steps[k] ?? m.step }, set: { m.steps[k] = $0 })) }
+            }
+        }
+    }
+
+    private var paletteSteps: some View {
+        let extra = (["Other Sweeps"] + m.sweepNames).filter { !["Strobe", "Rotation"].contains($0) }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                GroupBox("Starting Numbers") {
+                    VStack(spacing: 8) { intField("Color Palettes From", $m.colorStart); intField("Beam Palettes From", $m.beamStart) }
+                }
+                GroupBox("All Parameters") { stepRow("Default Step", $m.step, off: false) }
+                stepGroup("Beam", ["Zoom", "Iris", "Frost", "Focus"])
+                stepGroup("Color", ["CTO", "CTB", "CTC", "Tint"])
+                stepGroup("Shutter and Motion", ["Shutter Box", "Shutter Rotation", "Strobe", "Rotation"])
+                stepGroup("Other", Array(NSOrderedSet(array: extra)) as? [String] ?? extra)
+                GroupBox("Shutter Box") { stepRow("Rotate Box Size", $m.boxRotate, off: false, options: [25, 50, 75, 100]) }
+            }
+        }
+    }
+
+    private func intField(_ title: String, _ value: Binding<Int>) -> some View {
+        HStack { Text(title).font(.callout); Spacer(); TextField("", value: value, format: .number.grouping(.never)).textFieldStyle(.roundedBorder).frame(width: 80).multilineTextAlignment(.trailing) }
+    }
+
+    private var gelNumbers: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle("Use the Gel's Own Number", isOn: $m.gelNumbering.enabled)
+            if m.gelNumbering.enabled {
+                Toggle("Lone Gels Take the Whole Number", isOn: $m.gelNumbering.loneWhole)
+                intField("Lee  (.\(m.gelNumbering.lee))", $m.gelNumbering.lee)
+                intField("Rosco  (.\(m.gelNumbering.rosco))", $m.gelNumbering.rosco)
+                intField("Gam  (.\(m.gelNumbering.gam))", $m.gelNumbering.gam)
+                intField("Rosco e-colour+  (.\(m.gelNumbering.ecolour))", $m.gelNumbering.ecolour)
+            }
+            intField("Other Gels Start At", $m.gelStart)
+            Spacer()
+        }.padding(.top, 8)
+    }
+
+    private var showFile: some View {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 10) {
+            CompatBox(pickingShow: $pickingShow).environmentObject(m)
+            if !m.status.isEmpty { Text(m.status).font(.callout).foregroundStyle(m.statusIsError ? Color.red : Theme.inkDim).fixedSize(horizontal: false, vertical: true) }
+          }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+        }
+    }
+
+    private var console: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack { Text("Console IP Address").font(.callout); Spacer(); TextField("", text: $m.host).textFieldStyle(.roundedBorder).frame(width: 180) }
+            intField("UDP Port", $m.port)
+            Button(m.sending ? "Sending…" : "Send to Eos") { m.sendOSC() }
+                .disabled(m.selected.isEmpty || m.host.trimmingCharacters(in: .whitespaces).isEmpty || m.sending)
+            Spacer()
+        }.padding(.top, 8)
+    }
+
+    private var templates: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button("Save Current Setup") { m.saveTemplate() }
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(m.templates) { t in
+                        HStack {
+                            Text(t.name).lineLimit(1)
+                            Spacer()
+                            Button("Apply") { m.apply(t) }.controlSize(.small)
+                            Button("Delete", role: .destructive) { m.deleteTemplate(t) }.controlSize(.small)
+                        }.padding(.horizontal, 12).frame(height: 34)
+                        Divider().overlay(Theme.hairline)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }.padding(.top, 8)
+    }
+
+    private var library: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            GroupBox("ETC Fixture Library") {
+                VStack(alignment: .leading, spacing: 10) {
+                    if m.fixtureIndex.isEmpty && m.calibration == nil {
+                        Label("No Library Loaded", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    } else {
+                        row("File", m.libraryName ?? "unknown")
+                        if let v = version { row("Version", v) }
+                        if let d = m.libraryDate { row("Loaded", d.formatted(date: .abbreviated, time: .shortened)) }
+                        row("Fixture personalities", "\(m.fixtureIndex.count)")
+                        row("Color calibration records", "\(m.calibration?.records.count ?? 0)")
+                    }
+                    HStack {
+                        Button(m.calBusy ? "Reading…" : (m.fixtureIndex.isEmpty ? "Choose Library Zip" : "Update From a Newer Zip")) { picking = true }
+                            .disabled(m.calBusy)
+                        if !m.fixtureIndex.isEmpty || m.calibration != nil { Button("Remove") { m.clearCalibration() }.disabled(m.calBusy) }
+                        if m.calBusy { ProgressView().controlSize(.small) }
+                    }
+                    if !m.status.isEmpty { Text(m.status).font(.caption).foregroundStyle(m.statusIsError ? Color.red : Color.secondary).fixedSize(horizontal: false, vertical: true) }
+                }
+            }
+            Spacer()
+        }.padding(.top, 8)
+    }
+
+    private func row(_ k: String, _ v: String) -> some View {
+        HStack { Text(k).foregroundStyle(.secondary); Spacer(); Text(v).lineLimit(1).truncationMode(.middle) }.font(.callout)
+    }
+}
