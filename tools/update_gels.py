@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh the bundled gel catalogue (AutoPaletteMac/AutoPalette/Gels.json) from manufacturer websites.
+"""Refresh the bundled gel catalogue (Genius Palette Pro/AutoPalette/Gels.json) from manufacturer websites.
 
 * Lee    : every https://leefilters.com/colour/<code>-<name>/ page lists measured tungsten and daylight colour
            (x, y, Y). Those are fetched and merged into Gels.json, adding new filters and updating changed ones.
@@ -25,7 +25,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 UA = "AutoPalette-gel-updater/0.1 (personal lighting tool; polite crawler)"
-GELS = Path(__file__).resolve().parent.parent / "AutoPaletteMac/AutoPalette/Gels.json"
+GELS = Path(__file__).resolve().parent.parent / "Genius Palette Pro/AutoPalette/Gels.json"
 DELAY = 1.5   # seconds between requests to the same site
 
 _robots: dict[str, urllib.robotparser.RobotFileParser] = {}
