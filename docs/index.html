@@ -23,6 +23,13 @@ h1 em{font-style:normal;color:#f5a623}
 .hero p{font-size:21px;color:#a8a8b2;max-width:620px;margin:0 auto}
 .btn{display:inline-block;margin-top:30px;background:#f5a623;color:#16120a;font-weight:700;padding:13px 28px;border-radius:10px}
 .btn:hover{text-decoration:none;background:#ffb940}
+.plats{display:flex;justify-content:center;gap:14px;margin-top:34px;flex-wrap:wrap}
+.plat{display:flex;align-items:center;gap:12px;padding:12px 22px;border:1px solid #2a2b34;border-radius:12px;color:#6c6c74;text-align:left}
+.plat.on{color:#e8e8ec;border-color:#4a4b56;background:#14151b}
+.plat span{display:flex;flex-direction:column;line-height:1.25}
+.plat b{font-size:16px}
+.plat i{font-style:normal;font-size:13px;color:#8a8a94}
+.plat:not(.on) i{color:#6c6c74}
 .note{margin-top:14px;font-size:14px;color:#6c6c74}
 .grid{display:grid;grid-auto-rows:1fr;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;padding:30px 0 70px}
 .card{background:#14151b;border:1px solid #23242c;border-radius:14px;padding:26px}
@@ -43,7 +50,11 @@ footer{border-top:1px solid #23242c;padding:28px 0 40px;text-align:center;color:
 <h1>Genius Palette Pro<span class="beta">BETA</span></h1>
 <p>Add a fixture and its color and beam palettes are built from its Eos personality. Auto Rig Check builds the cue list. Export to Eos.</p>
 <a class="btn" href="https://github.com/asjglx512/GeniusPalettePro/releases/download/beta-1/Genius-Palette-Pro-Beta.dmg">Download Beta</a>
-<div class="note">For beta testers. Open the file with the password you were sent.<br>Mac only for now. iOS coming soon.</div>
+<div class="plats">
+<div class="plat on"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg><span><b>macOS</b><i>Beta Available</i></span></div>
+<div class="plat"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg><span><b>iOS</b><i>Coming Soon</i></span></div>
+</div>
+<div class="note">For beta testers. Open the file with the password you were sent.</div>
 </section>
 
 <section class="grid">
