@@ -166,8 +166,8 @@ struct ArchiveTypeTabs: View {
                 let on = kind == k
                 Button { kind = k } label: {
                     HStack(spacing: 5) {
-                        Text(k.short).font(.system(size: 12, weight: .semibold))
-                        Text("\(counts[k] ?? 0)").font(.system(size: 11)).opacity(0.7)
+                        Text(k.short).font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
+                        Text("\(counts[k] ?? 0)").font(.system(size: 11)).opacity(0.7).lineLimit(1).fixedSize()
                     }
                     .foregroundStyle(on ? Theme.onAccent : Theme.inkDim)
                     .padding(.horizontal, 12).padding(.vertical, 7)
@@ -362,9 +362,9 @@ struct ArchiveImportWizard: View {
             HStack {
                 Text(step == 0 ? "" : "\(chosen.count) of \(found.count) Chosen").foregroundStyle(Theme.inkDim)
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).fixedSize()
-                if step > 0 { Button("Back") { step -= 1 }.fixedSize() }
-                if step == 1 { Button("Next") { step = 2 }.buttonStyle(EosKeyPrimary()).disabled(chosen.isEmpty).keyboardShortcut(.defaultAction).fixedSize() }
+                Button { dismiss() } label: { Text("Cancel").frame(width: 90) }.keyboardShortcut(.cancelAction).fixedSize()
+                if step > 0 { Button { step -= 1 } label: { Text("Back").frame(width: 90) }.fixedSize() }
+                if step == 1 { Button { step = 2 } label: { Text("Next").frame(width: 90) }.buttonStyle(EosKeyPrimary()).disabled(chosen.isEmpty).keyboardShortcut(.defaultAction).fixedSize() }
                 if step == 2 {
                     Button("Add to Archive") {
                         let n = store.add(found.filter { chosen.contains($0.id) })
@@ -374,7 +374,7 @@ struct ArchiveImportWizard: View {
                 }
             }.padding(16)
         }
-        .frame(width: 720, height: 600).background(Theme.bg).appearance()
+        .frame(width: 860, height: 620).background(Theme.bg).appearance()
         .fileImporter(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }), allowedContentTypes: types) { r in read(r) }
         .onAppear {
             // A file dropped on the Archive page opens the wizard already read, at the choose step.
@@ -467,7 +467,7 @@ struct ArchiveExportWizard: View {
                 else { Button("Export") { export() }.buttonStyle(EosKeyPrimary()).keyboardShortcut(.defaultAction).fixedSize() }
             }.padding(16)
         }
-        .frame(width: 720, height: 600).background(Theme.bg).appearance()
+        .frame(width: 860, height: 620).background(Theme.bg).appearance()
     }
 
     private var formatStep: some View {
