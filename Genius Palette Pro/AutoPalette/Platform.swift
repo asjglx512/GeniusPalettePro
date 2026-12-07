@@ -344,3 +344,21 @@ extension Platform {
         #endif
     }
 }
+
+extension View {
+    /// The iPad's Settings button: a cog at the top left of the sidebar. On the Mac, Settings is in the app menu.
+    @ViewBuilder func settingsCog() -> some View {
+        #if canImport(AppKit)
+        self
+        #else
+        self.overlay(alignment: .topLeading) {
+            Button { openAppSettings() } label: {
+                Image(systemName: "gearshape").font(.system(size: 18, weight: .regular))
+                    .frame(width: 40, height: 40).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).foregroundStyle(Theme.inkDim)
+            .padding(.leading, 10).padding(.top, 4)
+        }
+        #endif
+    }
+}

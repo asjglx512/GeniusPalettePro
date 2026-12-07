@@ -33,7 +33,7 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 xcodebuild -project AutoPalette.xcodeproj -scheme AutoPalette -configuration Release \
   -derivedDataPath "$DERIVED" \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENTITY" DEVELOPMENT_TEAM="$TEAM_ID" \
-  ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS="--timestamp" build \
+  ENABLE_HARDENED_RUNTIME=YES CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO OTHER_CODE_SIGN_FLAGS="--timestamp" build \
   | grep -E "error:|BUILD (SUCC|FAIL)"
 
 APP="$DERIVED/Build/Products/Release/$APP_NAME.app"

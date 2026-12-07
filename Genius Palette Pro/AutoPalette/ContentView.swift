@@ -18,6 +18,7 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             LibrarySidebar(importing: $importing).frame(minWidth: 220)
+                .settingsCog()
                 .navigationSplitViewColumnWidth(min: 220, ideal: 300, max: 460)
                 #if canImport(AppKit)
         .toolbar(removing: .sidebarToggle)
@@ -257,9 +258,6 @@ struct LibrarySidebar: View {
                 showRow("Rig Check", "playpause.fill", .rig)
                 showRow("Macros", "text:M", .macros)
                 showRow("Archive", "archivebox", .archive)
-                #if !canImport(AppKit)
-                Button { openAppSettings() } label: { Label("Settings", systemImage: "gearshape") }
-                #endif
             }
             Section("Fixtures") {
                 ForEach(items) { item in
