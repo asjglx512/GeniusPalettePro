@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 import UniformTypeIdentifiers
 
 /// What an archived record is. The raw `$` kind is how Eos names it in an ASCII file.
@@ -224,6 +223,7 @@ extension Notification.Name {
     static let archiveExport = Notification.Name("archiveExport")
 }
 
+extension ArchiveKind {}
 enum ArchiveWizardKind: String, Identifiable { case importing, exporting; var id: String { rawValue } }
 
 // MARK: - Shared pieces
@@ -311,7 +311,7 @@ struct ArchiveItemList: View {
                         HStack(spacing: 10) {
                             if ticking {
                                 Toggle("", isOn: Binding(get: { chosen.contains(i.id) }, set: { if $0 { chosen.insert(i.id) } else { chosen.remove(i.id) } }))
-                                    .labelsHidden().toggleStyle(.checkbox).disabled(dup)
+                                    .labelsHidden().checkbox().disabled(dup)
                             }
                             Text(i.number).font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.inkDim).frame(width: 64, alignment: .trailing)
                             Text(i.label.isEmpty ? "Untitled" : i.label).font(.system(size: 12)).lineLimit(1)
@@ -367,7 +367,11 @@ struct ArchiveView: View {
                         .font(.system(size: 54, weight: .light))
                         .foregroundStyle(dropTargeted ? Theme.accent : Theme.inkFaint)
                         .scaleEffect(dropTargeted ? 1.12 : 1)
+                    #if canImport(AppKit)
                     Text("Drop an Eos ASCII Here").font(.title2.weight(.semibold))
+                    #else
+                    Text("Tap to Import an Eos ASCII").font(.title2.weight(.semibold))
+                    #endif
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(RoundedRectangle(cornerRadius: 18).fill(dropTargeted ? Theme.accent.opacity(0.08) : Theme.well.opacity(0.4)))
@@ -392,7 +396,7 @@ struct ArchiveView: View {
         }
         .onChange(of: picked) { _ in copied = nil }
         .sheet(isPresented: $copying) {
-            CopyToShowWizard(items: store.items.filter { picked.contains($0.id) }) { n in copied = n; picked = [] }.environmentObject(m)
+            CopyToShowWizard(given: store.items.filter { picked.contains($0.id) }) { n in copied = n; picked = [] }.environmentObject(m)
         }
         .overlay { if dropTargeted && !store.items.isEmpty { RoundedRectangle(cornerRadius: 12).stroke(Theme.accent, lineWidth: 3).padding(6).allowsHitTesting(false) } }
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
@@ -626,12 +630,11 @@ struct ArchiveExportWizard: View {
             let text = (ArchiveStore.header + ArchiveStore.records(of: picked, starts: starts.compactMapValues { $0 })).joined(separator: "\n")
             m.save(text, name: "\(m.baseName)_archive.asc", type: UTType(filenameExtension: "asc") ?? .plainText)
         } else {
-            let panel = NSSavePanel()
-            panel.allowedContentTypes = [.gppArchive]
-            panel.nameFieldStringValue = "\(m.baseName) Archive.gppa"
-            guard panel.runModal() == .OK, let url = panel.url else { return }
-            do { try store.bundleData(picked).write(to: url, options: .atomic); m.setStatus("Saved \(url.lastPathComponent)") }
-            catch { m.setStatus(error.localizedDescription, error: true) }
+            let data = try? store.bundleData(picked)
+            Dialog.save(name: "\(m.baseName) Archive.gppa", types: [.gppArchive]) { url in
+                do { try data!.write(to: url, options: .atomic); m.setStatus("Saved \(url.lastPathComponent)") }
+                catch { m.setStatus(error.localizedDescription, error: true) }
+            }
         }
         dismiss()
     }
@@ -643,9 +646,13 @@ struct CopyToShowWizard: View {
     @EnvironmentObject var m: AppModel
     @ObservedObject private var store = ArchiveStore.shared
     @Environment(\.dismiss) private var dismiss
-    let items: [ArchiveItem]
+    var pickFrom: ArchiveKind? = nil          // opened from a page: start by choosing what to copy
+    var given: [ArchiveItem] = []             // opened from the Archive page: already chosen
     let done: (Int) -> Void
     @State private var step = 0
+    @State private var chosen: Set<UUID> = []
+    private var lead: Int { pickFrom == nil ? 0 : 1 }
+    private var items: [ArchiveItem] { pickFrom == nil ? given : store.items.filter { chosen.contains($0.id) } }
     @State private var starts: [ArchiveKind: String] = [:]
     @State private var clash: ArchiveStore.Clash = .skip
 
@@ -669,11 +676,13 @@ struct CopyToShowWizard: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Copy to Show").font(.title3.weight(.semibold))
-                WizardSteps(titles: ["Numbers", "Review"], at: step, onSelect: { step = $0 })
+                WizardSteps(titles: (pickFrom == nil ? [] : ["Choose"]) + ["Numbers", "Review"], at: step, onSelect: { step = $0 })
             }.padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: .leading)
             Divider().overlay(Theme.hairline)
             Group {
-                if step == 0 {
+                if step < lead, let k = pickFrom {
+                    ArchiveItemList(items: store.items.filter { $0.kind == k }, chosen: $chosen)
+                } else if step == lead {
                     VStack(alignment: .leading, spacing: 16) {
                         ForEach(kinds) { k in
                             HStack {
@@ -714,11 +723,11 @@ struct CopyToShowWizard: View {
             Divider().overlay(Theme.hairline)
             HStack {
                 let n = rows.filter(\.copies).count
-                Text(step == 0 ? "" : "\(n) to Copy, \(rows.count - n) Left Out").foregroundStyle(Theme.inkDim)
+                Text(step < lead ? "\(chosen.count) Chosen" : step == lead ? "" : "\(n) to Copy, \(rows.count - n) Left Out").foregroundStyle(Theme.inkDim)
                 Spacer()
                 Button { dismiss() } label: { Text("Cancel").frame(width: 130) }.keyboardShortcut(.cancelAction).fixedSize()
                 if step > 0 { Button { step -= 1 } label: { Text("Back").frame(width: 130) }.fixedSize() }
-                if step == 0 { Button { step = 1 } label: { Text("Next").frame(width: 130) }.buttonStyle(EosKeyPrimary()).keyboardShortcut(.defaultAction).fixedSize() }
+                if step < lead + 1 { Button { step += 1 } label: { Text("Next").frame(width: 130) }.buttonStyle(EosKeyPrimary()).disabled(items.isEmpty).keyboardShortcut(.defaultAction).fixedSize() }
                 else {
                     Button { done(store.copy(rows, macros: m.macros, rig: m.rig)); dismiss() } label: { Text("Copy to Show").frame(width: 130) }
                         .buttonStyle(EosKeyPrimary()).disabled(n == 0).keyboardShortcut(.defaultAction).fixedSize()

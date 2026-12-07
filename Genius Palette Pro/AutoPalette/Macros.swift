@@ -110,6 +110,7 @@ struct MacrosView: View {
     @State private var search = ""
     @State private var selection: UUID?
     @State private var importing = false
+    @State private var fromArchive = false
     @State private var incoming: [MacroItem] = []
     @State private var chosen: Set<UUID> = []
     @State private var reviewing = false
@@ -245,6 +246,7 @@ struct MacrosView: View {
                     ForEach(pages, id: \.self) { Text("\($0 * 200 + 1)–\($0 * 200 + 200)").tag($0) }
                 }.pickerStyle(.menu).labelsHidden().fixedSize() }
                 Spacer()
+                Button { fromArchive = true } label: { Label("Add From Archive", systemImage: "archivebox") }
             }.padding(10)
             Divider()
             if asTable { table } else {
@@ -268,6 +270,7 @@ struct MacrosView: View {
             return true
         }
         .sheet(isPresented: $reviewing) { reviewSheet }
+        .sheet(isPresented: $fromArchive) { CopyToShowWizard(pickFrom: .macro) { _ in }.environmentObject(m) }
     }
 
     private func review(_ url: URL) {
@@ -288,7 +291,7 @@ struct MacrosView: View {
                 ForEach(incoming) { item in
                     HStack(spacing: 8) {
                         Toggle("", isOn: Binding(get: { chosen.contains(item.id) }, set: { if $0 { chosen.insert(item.id) } else { chosen.remove(item.id) } }))
-                            .labelsHidden().toggleStyle(.checkbox)
+                            .labelsHidden().checkbox()
                         if item.isDivider { Text(item.name).foregroundStyle(Theme.accent) }
                         else {
                             Text("\(item.number)").monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .leading)

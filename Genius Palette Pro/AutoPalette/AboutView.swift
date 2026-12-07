@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 
 struct AboutView: View {
     @State private var showTerms = false
@@ -15,7 +14,11 @@ struct AboutView: View {
 
     var body: some View {
         VStack(spacing: 12) {
+            #if canImport(AppKit)
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
+            #else
+            BrandMark(height: 96)
+            #endif
             Text("Genius Palette Pro").font(.title2.bold())
             Text(version).font(.callout).foregroundStyle(.secondary)
             Text(!LicenseManager.enabled ? "" : lic.isLicensed ? "Licensed to \(lic.name)" : "Unlicensed").font(.caption).foregroundStyle(lic.isLicensed ? .green : .orange)

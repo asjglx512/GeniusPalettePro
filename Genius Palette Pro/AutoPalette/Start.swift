@@ -15,12 +15,12 @@ enum RecentShows {
     }
     static func resolve(_ r: RecentShow) -> URL? {
         var stale = false
-        guard let url = try? URL(resolvingBookmarkData: r.bookmark, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale),
+        guard let url = try? URL(resolvingBookmarkData: r.bookmark, options: .scoped, relativeTo: nil, bookmarkDataIsStale: &stale),
               FileManager.default.fileExists(atPath: url.path) else { return nil }
         return url
     }
     static func add(_ url: URL) {
-        guard let b = try? url.bookmarkData(options: .withSecurityScope) else { return }
+        guard let b = try? url.bookmarkData(options: .scoped) else { return }
         var all = load().filter { resolve($0)?.standardizedFileURL != url.standardizedFileURL }
         all.insert(RecentShow(name: url.deletingPathExtension().lastPathComponent, bookmark: b), at: 0)
         if let d = try? JSONEncoder().encode(Array(all.prefix(10))) { UserDefaults.standard.set(d, forKey: key) }
@@ -60,7 +60,7 @@ struct StartView: View {
         HStack(spacing: 0) {
             left
             Rectangle().fill(Theme.hairline).frame(width: 1)
-            right.frame(width: 400)
+            right.frame(width: Platform.startPanelWidth)
         }
         .background(Theme.bg)
         .ignoresSafeArea()
@@ -68,7 +68,7 @@ struct StartView: View {
             // Shows opened before the list existed: the last one is still remembered.
             if RecentShows.load().isEmpty, let b = UserDefaults.standard.data(forKey: "lastProject") {
                 var stale = false
-                if let url = try? URL(resolvingBookmarkData: b, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale), FileManager.default.fileExists(atPath: url.path) { RecentShows.add(url) }
+                if let url = try? URL(resolvingBookmarkData: b, options: .scoped, relativeTo: nil, bookmarkDataIsStale: &stale), FileManager.default.fileExists(atPath: url.path) { RecentShows.add(url) }
             }
             recents = RecentShows.load()
         }
@@ -168,6 +168,7 @@ struct StartView: View {
 }
 
 /// Sizes the window to its job: a small fixed window for the start screen, then back to the size it was for the show.
+#if canImport(AppKit)
 struct WindowSizer: NSViewRepresentable {
     var startOpen: Bool
     static let startSize = NSSize(width: 980, height: 670)
@@ -214,6 +215,7 @@ struct WindowSizer: NSViewRepresentable {
         }
     }
 }
+#endif
 
 
 /// The Palette Stack mark on its own, without the dock icon's rounded square: three stacked cards.

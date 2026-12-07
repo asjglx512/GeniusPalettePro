@@ -5,6 +5,9 @@ struct RigCueListView: View {
     @EnvironmentObject var m: AppModel
     @EnvironmentObject var rig: RigCheckModel
     @State private var picks: Set<UUID> = []
+    @State private var allTime = 2.0
+    @State private var allFollow = 2.0
+    @State private var confirmClear = false
 
     private let w = (tick: CGFloat(30), cue: CGFloat(64), time: CGFloat(68), dur: CGFloat(60), fw: CGFloat(70), link: CGFloat(84))
 
@@ -12,6 +15,7 @@ struct RigCueListView: View {
         VStack(spacing: 0) {
             header
             Divider().overlay(Theme.hairline)
+            if let id = rig.selected, rig.types[id] != nil { allCues(id) ; Divider().overlay(Theme.hairline) }
             if let id = rig.selected, let t = rig.types[id] {
                 columns(t)
                 Divider().overlay(Theme.hairline)
@@ -36,11 +40,34 @@ struct RigCueListView: View {
                 HStack(spacing: 4) { Text("Cue List"); TextField("", value: tb(id, \.list, 101), format: .number.grouping(.never)).frame(width: 56) }
                 HStack(spacing: 4) { Text("First Cue"); TextField("", value: tb(id, \.firstCue, 1), format: .number.grouping(.never)).frame(width: 46) }
                 Toggle("Auto Intensity", isOn: Binding(get: { rig.types[id]?.startsFull ?? true }, set: { rig.types[id]?.startsFull = $0 }))
-                Toggle("Hang After Fade Completes", isOn: tb(id, \.fromCompletion, false))
             }
             Toggle("Link Each List to the Next", isOn: $rig.linkLists)
             Spacer()
         }.font(.system(size: 12)).padding(10)
+    }
+
+    private func allCues(_ id: String) -> some View {
+        let manual = rig.types[id]?.manual == true
+        let all = { (f: (inout RigStep) -> Void) in for k in rig.types[id]!.steps.indices { f(&rig.types[id]!.steps[k]) } }
+        return HStack(spacing: 10) {
+            Text("All Cues").foregroundStyle(Theme.inkDim)
+            Text("Time"); TextField("", value: $allTime, format: .number).multilineTextAlignment(.center).frame(width: 52)
+            Button { all { $0.setAll(allTime) } } label: { Text("Set").frame(width: 56) }
+            Divider().frame(height: 18).padding(.horizontal, 6)
+            Picker("", selection: tb(id, \.linkMode, .follow)) { ForEach(LinkMode.allCases, id: \.self) { Text($0.title).tag($0) } }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 210)
+            if !manual {
+                TextField("", value: $allFollow, format: .number).multilineTextAlignment(.center).frame(width: 52)
+                Button { all { $0.follow = allFollow } } label: { Text("Set").frame(width: 56) }
+            }
+            Spacer()
+            Button(role: .destructive) { confirmClear = true } label: { Label("Clear List", systemImage: "trash") }
+                .disabled(rig.types[id]?.steps.isEmpty ?? true)
+        }.font(.system(size: 12)).padding(.horizontal, 10).padding(.vertical, 7)
+        .confirmationDialog("Clear This List?", isPresented: $confirmClear) {
+            Button("Clear This List", role: .destructive) { rig.types[id]?.steps = []; picks = [] }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Every cue in this fixture type's list is removed.") }
     }
 
     private func tb<T>(_ id: String, _ kp: WritableKeyPath<RigType, T>, _ fallback: T) -> Binding<T> {
@@ -111,9 +138,9 @@ struct RigCueListView: View {
             if t.startsFull { fixedRow("\(last)", "Out", link: rig.linkLists ? "Next List" : "") }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).background(screen)
-        .onDeleteCommand { remove(id: id) }
-        .onCopyCommand { rig.copy(picks, from: id); return rig.clipboard.isEmpty ? [] : [NSItemProvider(object: "autopalette-rigcopy" as NSString)] }
-        .onPasteCommand(of: [.text]) { _ in paste(id: id) }
+        .onDeleteKey { remove(id: id) }
+        .onCopyKey { rig.copy(picks, from: id); return rig.clipboard.isEmpty ? [] : [NSItemProvider(object: "autopalette-rigcopy" as NSString)] }
+        .onPasteKey { paste(id: id) }
     }
 
     private func outline<C: View>(_ c: () -> C) -> some View {

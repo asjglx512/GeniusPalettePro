@@ -20,20 +20,12 @@ struct AutoPaletteApp: App {
                 .groupBoxStyle(EosCard())
                 .buttonStyle(EosKey())
                 .background(Theme.bg)
+                #if canImport(AppKit)
                 .frame(minWidth: model.startOpen ? 0 : 1100, minHeight: model.startOpen ? 0 : 560)
                 .background(WindowSizer(startOpen: model.startOpen))
+                #endif
         }
         .defaultSize(width: 1800, height: 1050)
-        Window("About Genius Palette Pro", id: "about") { AboutView().appearance().background(Theme.bg) }
-            .windowResizability(.contentSize)
-        Window("Rig Check Cue List", id: "cuelist") {
-            RigCueListView().environmentObject(model).environmentObject(rig)
-                .tint(Theme.accent)
-        }
-        .defaultSize(width: 1000, height: 680)
-        Window("License", id: "licence") { LicenseView().appearance().background(Theme.bg).buttonStyle(EosKey()) }
-            .windowResizability(.contentSize)
-        Settings { SettingsView().environmentObject(model) }
         .commands {
             CommandGroup(replacing: .appInfo) { AboutMenuItem() }
             CommandGroup(after: .appInfo) { if LicenseManager.available { LicenceMenuItem() } }
@@ -52,6 +44,27 @@ struct AutoPaletteApp: App {
                     .keyboardShortcut("o")
             }
         }
+        #if canImport(AppKit)
+        Window("About Genius Palette Pro", id: "about") { AboutView().appearance().background(Theme.bg) }
+            .windowResizability(.contentSize)
+        Window("Rig Check Cue List", id: "cuelist") {
+            RigCueListView().environmentObject(model).environmentObject(rig)
+                .tint(Theme.accent)
+        }
+        .defaultSize(width: 1000, height: 680)
+        Window("License", id: "licence") { LicenseView().appearance().background(Theme.bg).buttonStyle(EosKey()) }
+            .windowResizability(.contentSize)
+        #else
+        WindowGroup("About Genius Palette Pro", id: "about") { AboutView().appearance().background(Theme.bg) }
+        WindowGroup("Rig Check Cue List", id: "cuelist") {
+            RigCueListView().environmentObject(model).environmentObject(rig)
+                .tint(Theme.accent)
+        }
+        WindowGroup("License", id: "licence") { LicenseView().appearance().background(Theme.bg).buttonStyle(EosKey()) }
+        #endif
+        #if canImport(AppKit)
+        Settings { SettingsView().environmentObject(model) }
+        #endif
     }
 }
 

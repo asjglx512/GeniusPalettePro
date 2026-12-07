@@ -1,5 +1,4 @@
 import SwiftUI
-import IOKit
 import CryptoKit
 
 /// Beta licensing through Keygen (keygen.sh). A key belongs to one Mac and expires; both are set by the policy in the Keygen dashboard.
@@ -11,9 +10,7 @@ enum Keygen {
 
     /// A stable id for this Mac that the licence is tied to.
     static var fingerprint: String {
-        let svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
-        defer { IOObjectRelease(svc) }
-        let uuid = (IORegistryEntryCreateCFProperty(svc, "IOPlatformUUID" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String) ?? "unknown"
+        let uuid = Platform.deviceID
         return SHA256.hash(data: Data(("gpp|" + uuid).utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
@@ -43,7 +40,7 @@ enum Keygen {
 
     static func activate(key: String, licenseID: String) async throws {
         let body: [String: Any] = ["data": ["type": "machines",
-            "attributes": ["fingerprint": fingerprint, "platform": "macOS", "name": Host.current().localizedName ?? "Mac"],
+            "attributes": ["fingerprint": fingerprint, "platform": Platform.osName, "name": Platform.deviceName],
             "relationships": ["license": ["data": ["type": "licenses", "id": licenseID]]]]]
         let (status, j) = try await request("machines", key: key, body: body)
         if status == 201 { return }

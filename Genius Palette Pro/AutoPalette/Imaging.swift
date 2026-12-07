@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 
 enum Imaging {
     /// CIE xy chromaticity -> sRGB at full brightness, so dark filters (e.g. deep blue) still show their hue.
@@ -16,7 +16,8 @@ enum Imaging {
     }
 
     /// Downscales to keep memory small (some GDTF thumbnails are ~1 MB).
-    static func image(from data: Data, maxSide: CGFloat = 96) -> NSImage? {
+    static func image(from data: Data, maxSide: CGFloat = 96) -> PlatformImage? {
+        #if canImport(AppKit)
         guard let src = NSImage(data: data), src.size.width > 0, src.size.height > 0 else { return nil }
         let scale = min(1, maxSide / max(src.size.width, src.size.height))
         let size = NSSize(width: src.size.width * scale, height: src.size.height * scale)
@@ -25,5 +26,12 @@ enum Imaging {
         src.draw(in: NSRect(origin: .zero, size: size), from: .zero, operation: .copy, fraction: 1)
         out.unlockFocus()
         return out
+        #else
+        guard let src = UIImage(data: data), src.size.width > 0, src.size.height > 0 else { return nil }
+        let scale = min(1, maxSide / max(src.size.width, src.size.height))
+        let size = CGSize(width: src.size.width * scale, height: src.size.height * scale)
+        let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 2
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { _ in src.draw(in: CGRect(origin: .zero, size: size)) }
+        #endif
     }
 }

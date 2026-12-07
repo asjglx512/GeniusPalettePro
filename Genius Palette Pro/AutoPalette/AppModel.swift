@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 import UniformTypeIdentifiers
 import Combine
 
@@ -36,7 +35,7 @@ final class AppModel: ObservableObject {
             else if oldValue.count == loaded.count, zip(oldValue, loaded).contains(where: { $0.matchMode != $1.matchMode }) { regenerateGels() }
         }
     }
-    @Published var images: [String: NSImage] = [:]     // gobo images keyed "fixtureIndex:MediaFileName"
+    @Published var images: [String: PlatformImage] = [:]     // gobo images keyed "fixtureIndex:MediaFileName"
     @Published var byType = true   // always on: palettes are recorded once per fixture type, on its leader channel
     @Published var step = 10.0 { didSet { regenerate() } }
     @Published var steps: [String: Double] = [:] { didSet { regenerate() } }   // per-parameter overrides of `step`
@@ -314,7 +313,7 @@ final class AppModel: ObservableObject {
         return item.manufacturer
     }
     var symbolCache: [String: SymbolKind] = [:]
-    private var parsedCache: [String: (fixture: Fixture, images: [String: NSImage])] = [:]
+    private var parsedCache: [String: (fixture: Fixture, images: [String: PlatformImage])] = [:]
 
     /// Adds a fixture from the downloaded GDTF library to the show.
     func addStored(_ s: StoredGDTF) {
@@ -328,7 +327,7 @@ final class AppModel: ObservableObject {
 
     func show(_ items: [LibraryItem]) {
         var out: [LoadedFixture] = []
-        var imgs: [String: NSImage] = [:]
+        var imgs: [String: PlatformImage] = [:]
         for item in items {
             do {
                 let fx: Fixture
@@ -343,7 +342,7 @@ final class AppModel: ObservableObject {
                     }
                     fx = PersonalityBuilder.toFixture(lp)
                     libCache[entry.id] = lp
-                    var own: [String: NSImage] = [:]
+                    var own: [String: PlatformImage] = [:]
                     for dc in Set(fx.wheels.values.flatMap { $0.compactMap(\.media) } + fx.modes.flatMap { $0.extras.compactMap(\.media) }) {
                         if let d = EosWheelLibrary.picture(String(dc.dropFirst(4))), let img = Imaging.image(from: d, maxSide: 64) { imgs["\(idx):\(dc)"] = img; own[dc] = img }
                     }
@@ -352,7 +351,7 @@ final class AppModel: ObservableObject {
                     let data = try library.data(for: item)
                     fx = try GDTF.load(data: data)
                     let media = Set(fx.wheels.values.flatMap { $0.compactMap(\.media) })
-                    var own: [String: NSImage] = [:]
+                    var own: [String: PlatformImage] = [:]
                     for (k, v) in GDTF.wheelImages(data: data, names: Array(media)) {
                         if let img = Imaging.image(from: v, maxSide: 64) { imgs["\(idx):\(k)"] = img; own[k] = img }
                     }
@@ -591,14 +590,12 @@ final class AppModel: ObservableObject {
 
     func save(_ text: String, name: String, type: UTType) {
         guard LicenseManager.shared.isLicensed || !LicenseManager.enabled else { needLicence(); return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = name
-        panel.allowedContentTypes = [type]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            setStatus("Saved \(url.lastPathComponent)")
-        } catch { setStatus(error.localizedDescription, error: true) }
+        Dialog.save(name: name, types: [type]) { [self] url in
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+                setStatus("Saved \(url.lastPathComponent)")
+            } catch { setStatus(error.localizedDescription, error: true) }
+        }
     }
 
     func needLicence() {

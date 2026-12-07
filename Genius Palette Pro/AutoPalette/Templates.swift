@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 
 /// A saved palette setup: range step, which palette groups are switched off, gel picks. Applies to whatever fixtures are loaded.
 struct PaletteTemplate: Codable, Identifiable, Equatable {
@@ -21,15 +20,14 @@ extension AppModel {
     }
 
     func saveTemplate() {
-        let alert = NSAlert()
-        alert.messageText = "Save palette template"
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.placeholderString = "Template name"
-        alert.accessoryView = field
-        alert.addButton(withTitle: "Save"); alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let name = field.stringValue.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
+        Dialog.prompt(title: "Save Palette Template", placeholder: "Template Name", button: "Save") { [self] text in
+            let name = text.trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { return }
+            store(template: name)
+        }
+    }
+
+    private func store(template name: String) {
         let skipped = Set(palettes.filter { off.contains($0.key) }.map(\.group))
         let fullySkipped = skipped.filter { g in palettes.filter { $0.group == g }.allSatisfy { off.contains($0.key) } }
         var all = templates.filter { $0.name != name }

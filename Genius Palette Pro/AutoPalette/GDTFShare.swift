@@ -271,7 +271,7 @@ struct GDTFShareView: View {
             } else {
                 HStack {
                     TextField("Search Manufacturers", text: $search).textFieldStyle(.roundedBorder)
-                    Toggle("Manufacturer Files Only", isOn: $c.officialOnly).toggleStyle(.checkbox)
+                    Toggle("Manufacturer Files Only", isOn: $c.officialOnly).checkbox()
                     Button("Sign Out") { c.signOut() }
                 }
                 ScrollViewReader { proxy in
@@ -293,7 +293,7 @@ struct GDTFShareView: View {
                                             .contentShape(Rectangle()).onTapGesture { toggleOpen(r.maker) }
                                         Toggle(isOn: Binding(get: { c.chosen.contains(r.maker) }, set: { if $0 { c.chosen.insert(r.maker) } else { c.chosen.remove(r.maker) } })) {
                                             HStack { Text(r.maker); Spacer(); Text("\(r.count)").foregroundStyle(.secondary) }
-                                        }.toggleStyle(.checkbox)
+                                        }.checkbox()
                                     }
                                 }
                             }.tag(r.id)
@@ -353,7 +353,7 @@ struct GDTFLoginCard: View {
 
     private var actions: some View {
         HStack {
-            Toggle("Stay Signed In", isOn: $c.stay).toggleStyle(.checkbox)
+            Toggle("Stay Signed In", isOn: $c.stay).checkbox()
             Spacer()
             if c.busy { ProgressView().controlSize(.small) }
             Button("Sign In") { Task { await c.signIn() } }.disabled(c.user.isEmpty || c.password.isEmpty || c.busy)

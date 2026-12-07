@@ -1,6 +1,5 @@
 import Foundation
 import CryptoKit
-import AppKit
 
 struct LibraryItem: Codable, Identifiable, Hashable {
     var id: String            // SHA-256 of the file, so re-adding the same GDTF doesn't duplicate it
@@ -19,7 +18,7 @@ final class Library: ObservableObject {
     @Published private(set) var items: [LibraryItem] = []
     private let dir: URL
     private var index: URL { dir.appendingPathComponent("index.json") }
-    private var thumbs: [String: NSImage] = [:]
+    private var thumbs: [String: PlatformImage] = [:]
 
     var folder: URL { dir }
 
@@ -89,7 +88,7 @@ final class Library: ObservableObject {
         save()
     }
 
-    func thumbnail(for item: LibraryItem) -> NSImage? {
+    func thumbnail(for item: LibraryItem) -> PlatformImage? {
         if let t = thumbs[item.id] { return t }
         guard item.eosID == nil, let d = try? data(for: item), let png = GDTF.thumbnail(data: d), let img = Imaging.image(from: png, maxSide: 80) else { return nil }
         thumbs[item.id] = img

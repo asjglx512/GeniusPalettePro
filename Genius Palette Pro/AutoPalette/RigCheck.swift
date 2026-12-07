@@ -27,12 +27,25 @@ struct RigStep: Identifiable, Codable, Equatable {
 }
 
 /// The rig check for one fixture type: its own cue list.
+/// How a cue goes after the one before it: Follow counts from its start, Hang from the end of its fade, Manual waits for GO.
+enum LinkMode: Int, CaseIterable { case follow, manual, hang
+    var title: String { switch self { case .follow: return "Follow"; case .manual: return "Manual"; case .hang: return "Hang" } }
+}
+
 struct RigType: Identifiable, Codable {
     var id: String              // fixture id
     var channels = ""           // real channels of this type, e.g. "1-50, 61"
     var list = 101
     var firstCue = 1
     var fromCompletion = false  // follow counts from the end of the previous cue (Hang) instead of its start
+    var manual: Bool? = nil     // no follow or hang on any cue: every cue is a manual GO
+    var linkMode: LinkMode {
+        get { manual == true ? .manual : (fromCompletion ? .hang : .follow) }
+        set {
+            manual = newValue == .manual ? true : nil
+            if newValue == .manual { for k in steps.indices { steps[k].follow = 0 } } else { fromCompletion = newValue == .hang }
+        }
+    }
     var fullStart: Bool? = nil  // nil means on: cue 1 brings the lights to full
     var startsFull: Bool { get { fullStart ?? true } set { fullStart = newValue } }
     var steps: [RigStep] = []
@@ -298,7 +311,7 @@ final class RigCheckModel: ObservableObject {
                     }
                     lines.append(row + " ")
                 }
-                if s.follow > 0 {
+                if s.follow > 0, t.manual != true {
                     lines.append(t.fromCompletion ? "   HangOn \(secs(s.follow))" : "   FollowOn \(secs(s.follow))")
                     lines.append(t.fromCompletion ? "   $$Hang \(secs(s.follow))" : "   $$Follow \(secs(s.follow))")
                 }
@@ -370,7 +383,7 @@ struct RigCheckView: View {
         let id = rig.selected
         let ok = id != nil && index != nil && rig.types[id!] != nil
         HStack(spacing: 0) {
-            VSplitView {
+            VSplit {
                 VStack(spacing: 0) {
                     Picker("", selection: $source) {
                         Text("Presets").tag(0); Text("Intensity Palettes").tag(1); Text("Focus Palettes").tag(2)
@@ -386,7 +399,7 @@ struct RigCheckView: View {
                             FixturePalettes(only: index, fixedType: .color)
                             if rig.presets.contains(where: { $0.group == "colour" }) {
                                 Divider()
-                                PresetsView(mode: .colour, allowsAdd: false).frame(height: 150)
+                                PresetsView(mode: .colour, allowsAdd: false).frame(height: 112)
                             }
                         }
                     default:
@@ -394,14 +407,15 @@ struct RigCheckView: View {
                             FixturePalettes(only: index, fixedType: .beam)
                             if rig.presets.contains(where: { $0.group == "beam" }) {
                                 Divider()
-                                PresetsView(mode: .beam, allowsAdd: false).frame(height: 150)
+                                PresetsView(mode: .beam, allowsAdd: false).frame(height: 112)
                             }
                         }
                     }
                 }
-                .frame(minHeight: 220, idealHeight: 340)
+                .frame(minHeight: 220, idealHeight: 460)
                 VStack(spacing: 0) {
                     typeTabs
+                    if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.bottom, 6) }
                     Divider()
                     if ok { grid(id: id!, index: index!) }
                     else {
@@ -410,10 +424,6 @@ struct RigCheckView: View {
                     }
                 }
                 .frame(minHeight: 260)
-            }
-            if ok {
-                Divider()
-                panel(id: id!, index: index!)
             }
         }
         .background(Theme.well)
@@ -429,7 +439,7 @@ struct RigCheckView: View {
     }
 
     private var typeTabs: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
             Flow(spacing: 4, lineSpacing: 4) {
                     ForEach(Array(m.loaded.enumerated()), id: \.element.id) { i, f in
                         let on = rig.selected == f.id
@@ -439,6 +449,9 @@ struct RigCheckView: View {
                                 Text(m.names[i]).lineLimit(1).fixedSize()
                                 if n > 0 { Text("\(n)").font(.system(size: 10, weight: .bold)).padding(.horizontal, 5).padding(.vertical, 1)
                                     .background(Capsule().fill(on ? Theme.accent.opacity(0.25) : Theme.wash(0.12))) }
+                                if n > 0, rig.types[f.id]?.channelList.isEmpty ?? false {
+                                    Circle().fill(Color.orange).frame(width: 7, height: 7).help("No channels entered yet. This list is left out of the export until you add them.")
+                                }
                             }
                             .font(.system(size: 12, weight: on ? .semibold : .regular))
                             .foregroundStyle(on ? Theme.accent : Theme.inkDim)
@@ -447,10 +460,17 @@ struct RigCheckView: View {
                             .overlay(alignment: .bottom) { if on { Rectangle().fill(Theme.accent).frame(height: 2).padding(.horizontal, 6) } }
                         }.buttonStyle(.plain)
                     }
-            }
-            if rig.selected != nil, index != nil {
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            if let id = rig.selected, index != nil {
+                HStack(spacing: 6) {
+                    Text("Channels").foregroundStyle(Theme.inkDim).font(.system(size: 12))
+                    TextField("1-50, 61", text: Binding(get: { rig.types[id]?.channels ?? "" }, set: { rig.types[id]?.channels = $0 }))
+                        .textFieldStyle(.roundedBorder).frame(width: 150)
+                }.frame(height: 30)
+                Button { openWindow(id: "cuelist") } label: { Label("Cue List Window", systemImage: "list.number").padding(.horizontal, 4) }
+                    .buttonStyle(EosKey()).fixedSize().frame(height: 30)
                 Button { showAuto = true } label: { Label("Auto Rig Check", systemImage: "wand.and.stars").padding(.horizontal, 6) }
-                    .buttonStyle(EosKeyPrimary()).fixedSize()
+                    .buttonStyle(EosKeyPrimary()).fixedSize().frame(height: 30)
             }
         }.padding(.horizontal, 12).padding(.vertical, 8)
     }
@@ -465,9 +485,11 @@ struct RigCheckView: View {
         return GeometryReader { geo in
             let bank = 5, gap: CGFloat = 3, bankGap: CGFloat = 12, minTile: CGFloat = 70
             let avail = geo.size.width - 24
-            let banksAcross = max(1, Int((avail + bankGap) / (CGFloat(bank) * (minTile + gap) - gap + bankGap)))
-            let cols = banksAcross * bank
-            let tileW = (avail - CGFloat(banksAcross - 1) * bankGap - CGFloat(cols - banksAcross) * gap) / CGFloat(cols)
+            let bankW: CGFloat = CGFloat(bank) * (minTile + gap) - gap + bankGap
+            let banksAcross: Int = max(1, Int((avail + bankGap) / bankW))
+            let cols: Int = banksAcross * bank
+            let gaps: CGFloat = CGFloat(banksAcross - 1) * bankGap + CGFloat(cols - banksAcross) * gap
+            let tileW: CGFloat = (avail - gaps) / CGFloat(cols)
             let rows = stride(from: 0, to: total, by: cols).map { Array($0..<min($0 + cols, total)) }
             ScrollView {
                 VStack(alignment: .leading, spacing: gap + 1) {
@@ -484,16 +506,10 @@ struct RigCheckView: View {
                     }
                 }.padding(12)
             }
-            .overlay {
-                if t.steps.isEmpty {
-                    Button { showAuto = true } label: { Label("Build With Auto Rig Check", systemImage: "wand.and.stars").font(.system(size: 14, weight: .semibold)).padding(.horizontal, 14).padding(.vertical, 6) }
-                        .buttonStyle(EosKeyPrimary()).fixedSize()
-                }
-            }
             .focusable()
-            .onDeleteCommand { removeSelected(id) }
-            .onCopyCommand { rig.copy(sel, from: id); return rig.clipboard.isEmpty ? [] : [NSItemProvider(object: "autopalette-rigcopy" as NSString)] }
-            .onPasteCommand(of: [.text]) { _ in pasteCues(id: id, index: i, at: nil) }
+            .onDeleteKey { removeSelected(id) }
+            .onCopyKey { rig.copy(sel, from: id); return rig.clipboard.isEmpty ? [] : [NSItemProvider(object: "autopalette-rigcopy" as NSString)] }
+            .onPasteKey { pasteCues(id: id, index: i, at: nil) }
         }
     }
 
@@ -516,7 +532,7 @@ struct RigCheckView: View {
                         TextField("", text: $draft, onCommit: { commit(step.id) })
                             .textFieldStyle(.plain).font(.system(size: 10)).multilineTextAlignment(.center)
                             .padding(2).background(Color.black.opacity(0.6)).cornerRadius(2).padding(.horizontal, 2).padding(.top, 4)
-                            .onExitCommand { editing = nil }
+                            .onExitKey { editing = nil }
                     } else {
                         Text(step.label).font(.system(size: 10)).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.8)
                             .padding(.horizontal, 3).padding(.top, 6)
@@ -527,7 +543,7 @@ struct RigCheckView: View {
                     Triangle().fill(Color(red: r, green: g, blue: b)).frame(width: 18, height: 18)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 } else if case .gobo(let key)? = pal?.thumb, let img = m.images[key] {
-                    Image(nsImage: img).resizable().scaledToFit().frame(width: 20, height: 20)
+                    Image(platformImage: img).resizable().scaledToFit().frame(width: 20, height: 20)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(2)
                 }
                 if step.follow > 0 {
@@ -578,7 +594,7 @@ struct RigCheckView: View {
     /// Click selects one; shift-click selects the run from the last click; command-click adds or removes one.
     private func click(_ step: RigStep?, _ all: [RigStep]) {
         guard let step else { sel = []; return }
-        let flags = NSEvent.modifierFlags
+        let flags = Platform.held
         if flags.contains(.shift), let a = anchor, let ia = all.firstIndex(where: { $0.id == a }), let ib = all.firstIndex(where: { $0.id == step.id }) {
             sel = Set(all[min(ia, ib)...max(ia, ib)].map(\.id))
         } else if flags.contains(.command) {
@@ -626,86 +642,5 @@ struct RigCheckView: View {
             }
         }
         return true
-    }
-
-    // MARK: right-hand panel
-
-    private func panel(id: String, index i: Int) -> some View {
-        let hang = rig.types[id]?.fromCompletion ?? false
-        let all = { (f: (inout RigStep) -> Void) in for k in rig.types[id]!.steps.indices { f(&rig.types[id]!.steps[k]) } }
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text(m.names[i]).font(.system(size: 15, weight: .semibold)).lineLimit(2)
-
-                section("View") {
-                    wide("Cue List Window") { openWindow(id: "cuelist") }
-                }
-
-                if !sel.isEmpty, rig.types[id] != nil {
-                    let ids = steps.filter { sel.contains($0.id) }.map(\.id)
-                    section(ids.count == 1 ? "Selected Cue \(rig.types[id]!.firstCue + (steps.firstIndex(where: { $0.id == ids[0] }) ?? 0))" : "\(ids.count) Cues Selected") {
-                        if ids.count == 1 { TextField("Label", text: stepBind(id, ids[0], \.label, "")) }
-                        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-                            GridRow { field("Int Up", multiBind(id, ids, \.up, 2)); field("Int Down", multiBind(id, ids, \.down, 2)) }
-                            GridRow { field("Focus", multiBind(id, ids, \.focusT, 2)); field("Color", multiBind(id, ids, \.colorT, 2)) }
-                            GridRow { field("Beam", multiBind(id, ids, \.beamT, 2)); field(hang ? "Hang" : "Follow", multiBind(id, ids, \.follow, 0)) }
-                        }
-                        Toggle("In the List", isOn: multiBind(id, ids, \.enabled, true))
-                        wide(ids.count == 1 ? "Delete Cue" : "Delete \(ids.count) Cues", role: .destructive) { removeSelected(id) }
-                            .keyboardShortcut(.delete, modifiers: [])
-                    }
-                }
-
-                section("All Cues") {
-                    Picker("", selection: Binding(get: { rig.types[id]?.fromCompletion ?? false }, set: { rig.types[id]?.fromCompletion = $0 })) {
-                        Text("Follow").tag(false); Text("Hang").tag(true)
-                    }.pickerStyle(.segmented).labelsHidden()
-                    Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-                        GridRow { Text("Time").foregroundStyle(Theme.inkDim); TextField("", value: $allTime, format: .number).multilineTextAlignment(.center)
-                                  Button { all { $0.setAll(allTime) } } label: { Text("Set").frame(width: 70) } }
-                        GridRow { Text(hang ? "Hang" : "Follow").foregroundStyle(Theme.inkDim); TextField("", value: $allFollow, format: .number).multilineTextAlignment(.center)
-                                  Button { all { $0.follow = allFollow } } label: { Text("Set").frame(width: 70) } }
-                    }
-                    wide(hang ? "No Hang (Manual GO)" : "No Follow (Manual GO)") { all { $0.follow = 0 } }
-                }
-
-                section("List") {
-                    wide("Fill From Palettes") { rig.types[id]?.steps += rig.suggestedSteps(for: i, in: m) }
-                    wide("Clear This List", role: .destructive) { rig.types[id]?.steps = []; sel = []; anchor = nil }
-                }
-                if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            }.font(.system(size: 12)).padding(16)
-        }
-        .frame(width: 300).background(Theme.panel)
-    }
-
-    /// A panel button that fills the panel's width, so all of them match.
-    private func wide(_ title: String, role: ButtonRole? = nil, _ action: @escaping () -> Void) -> some View {
-        Button(role: role, action: action) { Text(title).frame(maxWidth: .infinity) }
-    }
-
-    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.inkDim).textCase(.uppercase)
-            content()
-        }
-    }
-
-    private func field(_ title: String, _ b: Binding<Double>) -> some View {
-        HStack(spacing: 8) {
-            Text(title).foregroundStyle(Theme.inkDim).frame(width: 52, alignment: .leading)
-            TextField("", value: b, format: .number).multilineTextAlignment(.center).frame(width: 52)
-        }
-    }
-
-    /// Edits one field across every selected cue (shows the first one's value).
-    private func multiBind<T>(_ id: String, _ ids: [UUID], _ kp: WritableKeyPath<RigStep, T>, _ fallback: T) -> Binding<T> {
-        Binding(get: { rig.types[id]?.steps.first(where: { $0.id == ids.first })?[keyPath: kp] ?? fallback },
-                set: { v in for sid in ids { if let k = rig.types[id]?.steps.firstIndex(where: { $0.id == sid }) { rig.types[id]!.steps[k][keyPath: kp] = v } } })
-    }
-
-    private func stepBind<T>(_ id: String, _ sid: UUID, _ kp: WritableKeyPath<RigStep, T>, _ fallback: T) -> Binding<T> {
-        Binding(get: { rig.types[id]?.steps.first(where: { $0.id == sid })?[keyPath: kp] ?? fallback },
-                set: { v in if let k = rig.types[id]?.steps.firstIndex(where: { $0.id == sid }) { rig.types[id]!.steps[k][keyPath: kp] = v } })
     }
 }

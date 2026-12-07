@@ -1,7 +1,14 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-func openAppSettings() { NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) }
+func openAppSettings() {
+    #if canImport(AppKit)
+    NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+    #else
+    NotificationCenter.default.post(name: .showSettings, object: nil)
+    #endif
+}
+extension Notification.Name { static let showSettings = Notification.Name("showSettings") }
 
 /// App-wide settings (⌘,). The Eos fixture library lives here: one zip from ETC feeds both the fixture personalities
 /// and the colour calibration, and is replaced whenever ETC publishes a new one.
@@ -17,41 +24,56 @@ struct SettingsView: View {
 
     @State private var pickingShow = false
     @AppStorage("gdtfShareUnlocked") private var unlockedShare = false
-    @State private var tab = "Eos Library"
-    private var tabs: [String] {
-        ["Eos Library", "Palette Steps"] + (unlockedShare ? ["GDTF Share"] : []) + ["Gel Numbers", "Eos Show File", "Console (OSC)", "Templates", "Appearance"]
+    @State private var tab = "General"
+    private var tabs: [(name: String, icon: String)] {
+        [("General", "gearshape"), ("Appearance", "circle.lefthalf.filled"), ("Eos Library", "books.vertical"), ("Palette Steps", "slider.horizontal.3"),
+         ("Gel Numbers", "number"), ("Eos Show File", "doc.text"), ("Templates", "square.stack"), ("Console (OSC)", "network")]
+            + (unlockedShare ? [("GDTF Share", "square.and.arrow.down")] : [])
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 2) {
-                ForEach(tabs, id: \.self) { t in
-                    Button { tab = t } label: {
-                        Text(t).font(.system(size: 12, weight: tab == t ? .semibold : .regular)).lineLimit(1).fixedSize()
-                            .foregroundStyle(tab == t ? Theme.onAccent : Theme.inkDim)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(tab == t ? Theme.accent : Color.clear))
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(tabs, id: \.name) { t in
+                    let on = tab == t.name
+                    Button { tab = t.name } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: t.icon).frame(width: 18)
+                            Text(t.name).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .font(.system(size: 13, weight: on ? .semibold : .regular))
+                        .foregroundStyle(on ? Theme.onAccent : Theme.inkDim)
+                        .padding(.horizontal, 10).padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(on ? Theme.accent : Color.clear))
+                        .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
+                Spacer()
             }
-            .padding(3)
-            .background(RoundedRectangle(cornerRadius: 9).fill(Theme.wash(0.06)))
-            Group {
-                switch tab {
-                case "Eos Library": library
-                case "Palette Steps": paletteSteps
-                case "GDTF Share": GDTFShareView(c: m.share, store: m.gdtfStore)
-                case "Gel Numbers": gelNumbers
-                case "Eos Show File": showFile
-                case "Console (OSC)": console
-                case "Appearance": appearanceTab
-                default: templates
+            .padding(12).frame(width: Platform.settingsSidebarWidth).frame(maxHeight: .infinity)
+            .background(Theme.wash(0.04))
+            Divider().overlay(Theme.hairline)
+            VStack(alignment: .leading, spacing: 14) {
+                Text(tab).font(.title2.weight(.semibold))
+                Group {
+                    switch tab {
+                    case "Eos Library": library
+                    case "Palette Steps": paletteSteps
+                    case "GDTF Share": GDTFShareView(c: m.share, store: m.gdtfStore)
+                    case "Gel Numbers": gelNumbers
+                    case "Eos Show File": showFile
+                    case "Console (OSC)": console
+                    case "Appearance": appearanceTab
+                    case "General": generalTab
+                    default: templates
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(20)
-        .frame(width: 780, height: 500)
+        .settingsFrame()
         .background(Theme.bg)
         .appearance().tint(Theme.accent).groupBoxStyle(EosCard()).buttonStyle(EosKey())
         .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { r in
@@ -59,6 +81,17 @@ struct SettingsView: View {
         }
         .fileImporter(isPresented: $pickingShow, allowedContentTypes: [UTType(filenameExtension: "asc") ?? .plainText, .plainText]) { r in
             if case .success(let url) = r { m.loadShow(url: url) }
+        }
+    }
+
+    @AppStorage("autosave") private var autosave = true
+    private var generalTab: some View {
+        GroupBox("Saving") {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Autosave", isOn: $autosave).toggleStyle(.switch)
+                Text(autosave ? "The show file is saved as you work." : "The show file is saved only when you press Save. Unsaved changes show a * after the show name.")
+                    .foregroundStyle(Theme.inkDim).font(.callout).fixedSize(horizontal: false, vertical: true)
+            }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -70,7 +103,7 @@ struct SettingsView: View {
                 Button { appearanceChoice = c.rawValue } label: {
                     VStack(spacing: 8) {
                         appearanceSwatch(c)
-                            .frame(width: 150, height: 96)
+                            .frame(width: 150).frame(height: 96)
                             .clipShape(RoundedRectangle(cornerRadius: Theme.crCard))
                             .overlay(RoundedRectangle(cornerRadius: Theme.crCard).stroke(on ? Theme.accent : Theme.hairline, lineWidth: on ? 2.5 : 1))
                         Text(c.rawValue).font(.system(size: 12, weight: on ? .semibold : .regular))

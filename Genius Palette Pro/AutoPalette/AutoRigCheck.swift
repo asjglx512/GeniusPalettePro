@@ -120,7 +120,7 @@ struct AutoRigCheckWizard: View {
     @State private var at = 0                         // position among the shown steps
     @State private var times: [Double] = AutoRig.defaults.map(\.time)
     @State private var hangs: [Double] = AutoRig.defaults.map(\.hang)
-    @State private var fromCompletion = true
+    @State private var linkMode: LinkMode = .hang
     @State private var openList = true
     @State private var confirm = false
 
@@ -165,7 +165,7 @@ struct AutoRigCheckWizard: View {
         .onAppear {
             cands = AutoRig.candidates(index: index, m: m, rig: rig)
             AutoRig.tick(&cands, size: size)
-            fromCompletion = rig.types[id]?.fromCompletion ?? true
+            linkMode = rig.types[id]?.linkMode ?? .hang
         }
         .confirmationDialog("Replace the existing cue list?", isPresented: $confirm) {
             Button("Replace \(existing) Cue\(existing == 1 ? "" : "s")", role: .destructive) { build() }
@@ -251,7 +251,12 @@ struct AutoRigCheckWizard: View {
             }
             ForEach(warnings, id: \.self) { w in Label(w, systemImage: "exclamationmark.triangle").foregroundStyle(Color.orange).font(.system(size: 12)) }
             Divider().overlay(Theme.hairline)
-            Toggle("Hang After Fade Completes", isOn: $fromCompletion)
+            HStack {
+                Text("Cue Link")
+                Spacer()
+                Picker("", selection: $linkMode) { ForEach(LinkMode.allCases, id: \.self) { Text($0.title).tag($0) } }
+                    .pickerStyle(.segmented).labelsHidden().frame(width: 220)
+            }
             Toggle("Link Each List to the Next", isOn: $rig.linkLists)
             Toggle("Open the Cue List When Built", isOn: $openList)
             if existing > 0 { Text("The \(existing) cue\(existing == 1 ? "" : "s") already in this list will be replaced.").foregroundStyle(Theme.inkDim) }
@@ -281,12 +286,12 @@ struct AutoRigCheckWizard: View {
                 let strobe = c.strobe
                 let t = strobe ? 0 : times[p], h = strobe ? AutoRig.strobeHang : hangs[p]
                 s.setAll(t)
-                s.follow = h > 0 ? (fromCompletion ? h : t + h) : 0
+                s.follow = h > 0 && linkMode != .manual ? (linkMode == .hang ? h : t + h) : 0
                 steps.append(s)
             }
         }
         rig.types[id]?.steps = steps
-        rig.types[id]?.fromCompletion = fromCompletion
+        rig.types[id]?.linkMode = linkMode
         rig.types[id]?.startsFull = true
         m.setStatus("Built \(steps.count) cues for \(m.names[index])")
         dismiss()

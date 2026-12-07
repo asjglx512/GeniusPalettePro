@@ -75,6 +75,7 @@ struct Palette: Identifiable {
     var gelID: String? = nil      // set for gel palettes, used for gel-number numbering
     var number = ""             // text so decimals like "201.1" work
     var sweepKey: String? = nil   // the Palette Steps row that sets this sweep's step
+    var native = false            // a single native emitter at full (marked with a star)
     var optional = false          // offered but not ticked until the user asks for it
     /// Stable across regeneration so ticks survive a mode/step change.
     var baseKey: String? = nil     // original identity when the user has renamed the palette

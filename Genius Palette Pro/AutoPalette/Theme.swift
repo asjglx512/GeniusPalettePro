@@ -1,12 +1,20 @@
 import SwiftUI
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 
 extension Color {
     /// One color for dark mode, another for light.
     init(dark: Color, light: Color) {
+        #if canImport(AppKit)
         self.init(nsColor: NSColor(name: nil) { ap in
             ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(dark) : NSColor(light)
         })
+        #else
+        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(dark) : UIColor(light) })
+        #endif
     }
     init(hex: UInt32) { self.init(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255) }
 }
@@ -83,11 +91,15 @@ struct TabStrip: View {
             HStack(spacing: 4) {
                 typeTab("Color", .color)
                 typeTab("Beam", .beam)
-                tab("Preview (\(m.selected.count))", .preview)
             }
             .padding(4)
             .background(RoundedRectangle(cornerRadius: 12).fill(Theme.well))
             Spacer()
+        }
+        .overlay {
+            tab("Preview (\(m.selected.count))", .preview)
+                .padding(4)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.well))
         }
     }
     private func typeTab(_ title: String, _ type: PaletteType) -> some View {
@@ -176,9 +188,33 @@ struct FilterKey: View {
     }
 }
 
+/// An Eos style parameter key: a fixed-size button with the name and, under it, how many are in use.
+struct ParamKey: View {
+    let title: String; var sub: String? = nil; let on: Bool; var small = false; var dim = false
+    var double: (() -> Void)? = nil; let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 1) {
+                Text(title).font(.system(size: small ? 12 : 12, weight: on ? .semibold : .regular)).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center)
+                if let sub { Text(sub).font(.system(size: 10).monospacedDigit()).opacity(0.7) }
+            }
+            .foregroundStyle(on ? Theme.accent : (dim ? Theme.inkFaint : Theme.ink))
+            .padding(.horizontal, 6).frame(maxWidth: .infinity).frame(height: small ? 28 : 52)
+            .background(RoundedRectangle(cornerRadius: Theme.cr).fill(on ? Theme.accent.opacity(0.16) : Theme.well))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cr).stroke(on ? Theme.accent.opacity(0.6) : Color.clear))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .simultaneousGesture(TapGesture(count: 2).onEnded { double?() })
+    }
+}
+
 extension View {
     /// macOS 26 fades the top of a scroll view under the bar above it; the panels here start straight below a divider, so the fade only clips their first line.
     @ViewBuilder func noTopFade() -> some View {
+        #if canImport(AppKit)
         if #available(macOS 26.0, *) { self.scrollEdgeEffectHidden(true, for: .top) } else { self }
+        #else
+        self
+        #endif
     }
 }

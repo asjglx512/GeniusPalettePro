@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 
 /// Eos-style direct-select view of the palettes that will be exported: one tile per palette number, grouped in banks of five,
 /// with empty numbers left blank so gaps and clashes are obvious.
@@ -46,9 +45,9 @@ struct PaletteGrid: View {
 
     private func click(_ c: Cell) {
         guard let p = c.palettes.first else { sel = []; return }
-        let shift = NSEvent.modifierFlags.contains(.shift) || NSEvent.modifierFlags.contains(.command)
+        let shift = Platform.shiftDown || Platform.commandDown
         if shift {
-            if NSEvent.modifierFlags.contains(.shift), let a = anchor, let ia = visible.firstIndex(where: { $0.palettes.first?.slot == a }),
+            if Platform.shiftDown, let a = anchor, let ia = visible.firstIndex(where: { $0.palettes.first?.slot == a }),
                let ib = visible.firstIndex(where: { $0.id == c.id }) {
                 for cell in visible[min(ia, ib)...max(ia, ib)] { if let q = cell.palettes.first { sel.insert(q.slot) } }
             } else if sel.contains(p.slot) { sel.remove(p.slot) } else { sel.insert(p.slot) }
@@ -150,7 +149,7 @@ struct PaletteGrid: View {
 
     private func selectBank(_ cs: ArraySlice<Cell>) {
         let slots = cs.flatMap(\.palettes).map(\.slot)
-        if NSEvent.modifierFlags.contains(.shift) || NSEvent.modifierFlags.contains(.command) { sel.formUnion(slots) } else { sel = Set(slots) }
+        if Platform.shiftDown || Platform.commandDown { sel.formUnion(slots) } else { sel = Set(slots) }
         anchor = slots.first
     }
 
@@ -215,7 +214,7 @@ struct PaletteGrid: View {
             }
         }
         .background(Theme.well)
-        .onDeleteCommand { requestDelete(deleteTargets(nil)) }
+        .onDeleteKey { requestDelete(deleteTargets(nil)) }
         .alert("Delete \(pendingDelete.count) Palettes?", isPresented: Binding(get: { !pendingDelete.isEmpty }, set: { if !$0 { pendingDelete = [] } })) {
             Button("Delete", role: .destructive) { delete(pendingDelete) }
             Button("Cancel", role: .cancel) { pendingDelete = [] }
@@ -301,7 +300,7 @@ struct PaletteGrid: View {
                             .textFieldStyle(.plain).font(.system(size: 10)).multilineTextAlignment(.center)
                             .padding(2).background(Color.black.opacity(0.6)).cornerRadius(2)
                             .padding(.horizontal, 2).padding(.top, 4)
-                            .onExitCommand { editing = nil }
+                            .onExitKey { editing = nil }
                     } else {
                         Text(p.label).font(.system(size: 10)).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.8)
                             .padding(.horizontal, 3).padding(.top, 6)
@@ -312,7 +311,7 @@ struct PaletteGrid: View {
                     Triangle().fill(Color(red: r, green: g, blue: b)).frame(width: 18, height: 18)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 } else if case .gobo(let k)? = p.thumb, let img = m.images[k] {
-                    Image(nsImage: img).resizable().scaledToFit().frame(width: 20, height: 20)
+                    Image(platformImage: img).resizable().scaledToFit().frame(width: 20, height: 20)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(2)
                 }
                 if c.palettes.count > 1 {
@@ -336,7 +335,7 @@ struct PaletteGrid: View {
             Button(targets.count > 1 ? "Delete \(targets.count) Palettes" : "Delete", role: .destructive) { requestDelete(targets) }.disabled(targets.isEmpty)
         }
         .onDrop(of: [.text], isTargeted: hoverBinding(c.number)) { _ in
-            move(to: c.number, push: NSEvent.modifierFlags.contains(.option)); return true
+            move(to: c.number, push: Platform.optionDown); return true
         }
         .help(tipText(c))
     }

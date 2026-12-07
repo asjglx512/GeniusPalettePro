@@ -169,9 +169,11 @@ enum PaletteGenerator {
         guard case .emitters(let em)? = ColourSystems.detect(fx, mode: mode.name), mode.rangeFunctions.allSatisfy({ !CMYAttrs.contains($0.attribute) }) else { return [] }
         func has(_ p: String) -> Bool { em.contains { $0.param == p } }
         func mk(_ label: String, _ on: Set<String>, thumb: Thumb) -> Palette {
-            Palette(type: .color, label: label,
+            var p = Palette(type: .color, label: label,
                     values: em.map { ParamValue(param: $0.param, value: on.contains($0.param) ? 100 : 0, unit: "percent", fixture: fi) },
                     group: "Color Mixes", thumb: thumb)
+            p.native = on.count == 1 && has(on.first!)    // exactly one real emitter at full
+            return p
         }
         var out: [Palette] = []
         if has("White") { out.append(mk("White", ["White"], thumb: .rgb(1, 1, 1))) }
@@ -244,6 +246,7 @@ enum PaletteGenerator {
                 }
                 if let i = at[p.key] {
                     out[i].values += p.values
+                    if p.native { out[i].native = true }
                     if out[i].thumb == nil { out[i].thumb = p.thumb }
                 } else {
                     at[p.key] = out.count

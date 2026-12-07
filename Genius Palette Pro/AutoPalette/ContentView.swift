@@ -19,7 +19,9 @@ struct ContentView: View {
         NavigationSplitView {
             LibrarySidebar(importing: $importing).frame(minWidth: 220)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 300, max: 460)
-                .toolbar(removing: .sidebarToggle)
+                #if canImport(AppKit)
+        .toolbar(removing: .sidebarToggle)
+        #endif
         } detail: {
             Group {
                 if [.macros, .rig, .presets, .focus, .intensity, .colourref, .beamref, .archive].contains(m.tab) { showArea } else if !m.hasFixtures { welcome } else { workspace }
@@ -54,20 +56,27 @@ struct ContentView: View {
         }
         .navigationTitle("")
         .overlay { if m.startOpen { StartView() } }
+        #if canImport(AppKit)
         .toolbar(removing: .sidebarToggle)
+        #endif
         .toolbar {
+            #if canImport(AppKit)
             if #available(macOS 26.0, *) {
                 ToolbarItem(placement: .principal) { ShowTitle() }.sharedBackgroundVisibility(.hidden)
             } else {
                 ToolbarItem(placement: .principal) { ShowTitle() }
             }
+            #else
+            ToolbarItem(placement: .principal) { ShowTitle() }
+            #endif
         }
+        .settingsSheet()
         .sheet(isPresented: $m.showEosPicker) { EosLibraryPicker().environmentObject(m) }
         .sheet(isPresented: $m.showGDTFPicker) { GDTFLibraryPicker(store: m.gdtfStore, share: m.share).environmentObject(m) }
         .onOpenURL { m.rig = rig; m.macros = macroLib; m.openProject(url: $0) }
         .onReceive(rig.objectWillChange.debounce(for: .seconds(1), scheduler: DispatchQueue.main)) { _ in m.saveSession() }
         .onReceive(macroLib.objectWillChange.debounce(for: .seconds(1), scheduler: DispatchQueue.main)) { _ in m.saveSession() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in m.saveSession() }
+        .onReceive(NotificationCenter.default.publisher(for: Platform.terminateNotification)) { _ in m.saveSession() }
         .onAppear { m.rig = rig; m.macros = macroLib; if m.loaded.isEmpty && !m.library.items.isEmpty { m.show(m.library.items) }; m.restoreSession() }
         .onReceive(NotificationCenter.default.publisher(for: .openGDTF)) { _ in menuImporting = true }
         .onReceive(NotificationCenter.default.publisher(for: .archiveImport)) { _ in archiveWizard = .importing }
@@ -89,7 +98,7 @@ struct ContentView: View {
                     .buttonStyle(.borderedProminent).controlSize(.large).disabled(m.calBusy)
             } else {
                 Button("Add Fixtures") { m.showEosPicker = true }.buttonStyle(.borderedProminent).controlSize(.large)
-                Button("Add a GDTF") { importing = true }.buttonStyle(.link).font(.callout)
+                Button("Add a GDTF") { importing = true }.buttonStyle(.plain).foregroundStyle(Theme.accent).font(.callout)
             }
             if !m.status.isEmpty { Text(m.status).font(.caption).foregroundStyle(m.statusIsError ? .red : .secondary) }
         }
@@ -237,7 +246,7 @@ struct LibrarySidebar: View {
                     }
                 }
             }
-            Section("Palettes") {
+            Section("Reference") {
                 showRow("Presets", "text:PR", .presets)
                 showRow("Focus Palettes", "text:FP", .focus)
                 showRow("Intensity Palettes", "text:IP", .intensity)
@@ -248,12 +257,15 @@ struct LibrarySidebar: View {
                 showRow("Rig Check", "playpause.fill", .rig)
                 showRow("Macros", "text:M", .macros)
                 showRow("Archive", "archivebox", .archive)
+                #if !canImport(AppKit)
+                Button { openAppSettings() } label: { Label("Settings", systemImage: "gearshape") }
+                #endif
             }
             Section("Fixtures") {
                 ForEach(items) { item in
                     HStack(spacing: 10) {
                         Group {
-                            if let img = m.library.thumbnail(for: item) { Image(nsImage: img).resizable().scaledToFit() }
+                            if let img = m.library.thumbnail(for: item) { Image(platformImage: img).resizable().scaledToFit() }
                             else { Image(systemName: "lightbulb.max").foregroundStyle(.secondary) }
                         }.frame(width: 34, height: 34)
                         VStack(alignment: .leading, spacing: 1) {
@@ -271,7 +283,6 @@ struct LibrarySidebar: View {
                     .contextMenu {
                         Button("Properties") { m.ensureLoaded(item); propsID = item.id }
                         Divider()
-                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([m.library.folder.appendingPathComponent("\(item.id).gdtf")]) }
                         Button("Remove from Library", role: .destructive) { m.remove(item) }
                     }
                 }
@@ -360,7 +371,7 @@ struct ThumbView: View {
                 .frame(width: 22, height: 22)
         case .gobo(let name):
             if let img = m.images[name] {
-                Image(nsImage: img).resizable().scaledToFit().padding(2)
+                Image(platformImage: img).resizable().scaledToFit().padding(2)
                     .background(Circle().fill(Theme.well)).clipShape(Circle())
                     .frame(width: 26, height: 26)
             } else { Color.clear.frame(width: 22, height: 22) }
@@ -406,7 +417,7 @@ struct GroupCard: View {
     }
 
     private func tap(_ p: Palette, on: Bool) {
-        let flags = NSEvent.modifierFlags
+        let flags = Platform.held
         if flags.contains(.command) {
             if rig.pick.contains(p.slot) { rig.pick.remove(p.slot) } else { rig.pick.insert(p.slot) }
             rig.pickAnchor = p.slot
@@ -459,6 +470,11 @@ struct GroupCard: View {
                                 if !isRGB(p) {
                                     HStack { ThumbView(thumb: p.thumb).scaleEffect(0.9); Spacer() }
                                         .frame(maxHeight: .infinity, alignment: .bottom).padding(5)
+                                }
+                                if p.native {
+                                    Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(tileInk(p)).padding(5)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                                        .help("Native emitter")
                                 }
                                 if showTypeCount && Set(p.values.map(\.fixture)).count > 1 {
                                     Text("\(Set(p.values.map(\.fixture)).count)×").font(.system(size: 9, weight: .bold))
@@ -877,7 +893,9 @@ struct GlobalBar: View {
                 Text("First Cue").padding(.leading, 12); TextField("", value: bind(\.firstCue, 1), format: .number.grouping(.never)).textFieldStyle(.roundedBorder).frame(width: 80).multilineTextAlignment(.trailing) }
                 .padding(.horizontal, 12).frame(height: 36)),
             AnyView(Toggle("Auto Intensity", isOn: bind(\.startsFull, true)).padding(.horizontal, 12).frame(height: 32)),
-            AnyView(Toggle("Hang After Fade Completes", isOn: bind(\.fromCompletion, false)).padding(.horizontal, 12).frame(height: 32)),
+            AnyView(HStack { Text("Cue Link"); Spacer()
+                Picker("", selection: bind(\.linkMode, .follow)) { ForEach(LinkMode.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden().frame(width: 220) }
+                .padding(.horizontal, 12).frame(height: 32)),
         ])
     }
 
@@ -935,7 +953,7 @@ struct GelView: View {
 
     private func click(_ gel: Gel) {
         let on = m.gelSelection.contains(gel.id)
-        if NSEvent.modifierFlags.contains(.shift), let a = anchor,
+        if Platform.shiftDown, let a = anchor,
            let i = shown.firstIndex(where: { $0.id == a }), let j = shown.firstIndex(where: { $0.id == gel.id }) {
             let ids = shown[min(i, j)...max(i, j)].map(\.id)
             if m.gelSelection.contains(a) { m.gelSelection.formUnion(ids) } else { m.gelSelection.subtract(ids) }
@@ -976,7 +994,7 @@ struct GelView: View {
                     FilterKey(title: "All", on: brands.isEmpty) { brands = [] }
                     ForEach(GelCatalog.brands, id: \.self) { b in
                         FilterKey(title: b, on: brands.contains(b)) {
-                            if NSEvent.modifierFlags.contains(.shift) || NSEvent.modifierFlags.contains(.command) {
+                            if Platform.shiftDown || Platform.commandDown {
                                 if brands.contains(b) { brands.remove(b) } else { brands.insert(b) }
                             } else { brands = [b] }
                         }
@@ -1159,7 +1177,8 @@ struct FixturePalettes: View {
     var fixedType: PaletteType? = nil   // Rig Check shows Colour and Beam on their own pages
     @State private var type: PaletteType = .color
     @State private var group: String?
-    @State private var chipHeight: CGFloat = 44
+    @State private var cat = "All"
+    @State private var chipHeight: CGFloat = 56
     private static let gelKey = "\u{1}gels"
 
     init(only: Int? = nil, fixedType: PaletteType? = nil) {
@@ -1174,7 +1193,32 @@ struct FixturePalettes: View {
         m.groups.filter { $0.palettes.first?.type == type }
             .map { (name: $0.name, palettes: $0.palettes.filter(mine)) }.filter { !$0.palettes.isEmpty }
     }
-    private var current: (name: String, palettes: [Palette])? { ofType.first { $0.name == group } ?? ofType.first }
+    /// Eos's own beam categories: Form (zoom, iris, edge, frost, strobe, effects), Image (gobos, animation) and Shutter (framing).
+    private static func category(_ n: String) -> String {
+        let l = n.lowercased()
+        if l.contains("frame") || l.contains("shutter rotation") || l == "shutters" || l.contains("framing") { return "Shutter" }
+        if l.contains("strobe") { return "Form" }
+        if l.contains("gobo") || l.contains("animation") { return "Image" }
+        if l.contains("zoom") || l.contains("iris") || l.contains("frost") || l.contains("focus") || l.contains("edge") || l.contains("diffus")
+            || l.contains("prism") || l.contains("effect") || l.contains("fx") { return "Form" }
+        return "Other"
+    }
+    private var categories: [String] {
+        let real = ["Form", "Image", "Shutter", "Other"].filter { c in ofType.contains { Self.category($0.name) == c } }
+        return real.count < 2 ? [] : ["All", "In Use"] + real
+    }
+    /// Groups with something switched on come first; empty ones follow, each keeping its own order.
+    private func populatedFirst(_ list: [(name: String, palettes: [Palette])]) -> [(name: String, palettes: [Palette])] {
+        list.filter { g in g.palettes.contains { m.isOn($0) } } + list.filter { g in !g.palettes.contains { m.isOn($0) } }
+    }
+    private var shown: [(name: String, palettes: [Palette])] {
+        switch categories.contains(cat) ? cat : "All" {
+        case "All": return populatedFirst(ofType)
+        case "In Use": return ofType.filter { g in g.palettes.contains { m.isOn($0) } }
+        default: return populatedFirst(ofType.filter { Self.category($0.name) == cat })
+        }
+    }
+    private var current: (name: String, palettes: [Palette])? { shown.first { $0.name == group } ?? shown.first }
     private func count(_ t: PaletteType) -> Int { m.palettes.filter { $0.type == t && m.isOn($0) && mine($0) }.count }
 
     var body: some View {
@@ -1187,7 +1231,7 @@ struct FixturePalettes: View {
                             fixtureFilter = [i]; group = nil
                             m.setGroup(m.palettes.filter { $0.type == type && $0.values.contains { $0.fixture == i } }, true)
                         }) {
-                            if NSEvent.modifierFlags.contains(.shift) || NSEvent.modifierFlags.contains(.command) {
+                            if Platform.shiftDown || Platform.commandDown {
                                 if fixtureFilter.contains(i) { fixtureFilter.remove(i) } else { fixtureFilter.insert(i) }
                             } else { fixtureFilter = [i] }
                             group = nil; settle()
@@ -1196,24 +1240,41 @@ struct FixturePalettes: View {
                     Spacer()
                 }.padding(.horizontal, 16).padding(.top, 10)
             }
-            ScrollView {
-              HStack(spacing: 6) {
-                Flow(spacing: 4, lineSpacing: 4) {
-                        ForEach(ofType, id: \.name) { g in
+            if only != nil {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(populatedFirst(ofType), id: \.name) { g in
                             let on = g.palettes.filter { m.isOn($0) }.count
-                            FilterKey(title: "\(g.name)  \(on)/\(g.palettes.count)", on: group != Self.gelKey && current?.name == g.name, double: { group = g.name; m.setGroup(g.palettes, true) }) { group = g.name }
+                            ParamKey(title: g.name, sub: "\(on)/\(g.palettes.count)", on: group != Self.gelKey && current?.name == g.name, dim: on == 0,
+                                     double: { group = g.name; m.setGroup(g.palettes, true) }) { group = g.name }.frame(width: 138)
                         }
-                        if fixedType == nil && type == .color {
-                            FilterKey(title: m.gelSelection.isEmpty ? "Gel Colors" : "Gel Colors  \(m.gelSelection.count)", on: group == Self.gelKey) { group = Self.gelKey }
-                        }
+                    }.padding(.horizontal, 16).padding(.vertical, 8)
+                }.noTopFade().frame(height: 66)
+            } else {
+            VStack(alignment: .leading, spacing: 8) {
+                if !categories.isEmpty { HStack(spacing: 4) {
+                    ForEach(categories, id: \.self) { c in
+                        ParamKey(title: c, sub: nil, on: cat == c, small: true) { cat = c }.frame(width: 96)
                     }
-              }
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .padding(.horizontal, 16).padding(.vertical, 10)
-              .background(GeometryReader { Color.clear.preference(key: ChipHeightKey.self, value: $0.size.height) })
+                    Spacer(minLength: 0)
+                } }
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 210), spacing: 4)], spacing: 4) {
+                        ForEach(shown, id: \.name) { g in
+                            let on = g.palettes.filter { m.isOn($0) }.count
+                            ParamKey(title: g.name, sub: "\(on)/\(g.palettes.count)", on: group != Self.gelKey && current?.name == g.name, dim: on == 0,
+                                     double: { group = g.name; m.setGroup(g.palettes, true) }) { group = g.name }
+                        }
+                        if fixedType == nil && type == .color && (cat == "All") {
+                            ParamKey(title: "Gel Colors", sub: m.gelSelection.isEmpty ? nil : "\(m.gelSelection.count)", on: group == Self.gelKey) { group = Self.gelKey }
+                        }
+                    }.padding(.trailing, 2)
+                    .background(GeometryReader { Color.clear.preference(key: ChipHeightKey.self, value: $0.size.height) })
+                }.noTopFade().frame(height: min(chipHeight, 172))
+                .onPreferenceChange(ChipHeightKey.self) { chipHeight = $0 }
             }
-            .frame(height: min(chipHeight, 171))
-            .onPreferenceChange(ChipHeightKey.self) { chipHeight = $0 }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            }
             Divider().overlay(Theme.hairline)
             if group == Self.gelKey && fixedType == nil { GelView() } else {
             ScrollView {
@@ -1230,7 +1291,7 @@ struct FixturePalettes: View {
         .onChange(of: m.palettes.count) { _ in settle() }
         .onChange(of: only) { _ in group = nil; settle() }
         .onChange(of: m.loaded.count) { _ in fixtureFilter = []; group = nil }
-        .onChange(of: type) { _ in group = nil }
+        .onChange(of: type) { _ in group = nil; cat = "All" }
     }
 
     private func settle() {
@@ -1260,7 +1321,6 @@ struct FixtureProperties: View {
     @EnvironmentObject var m: AppModel
     @Environment(\.dismiss) private var dismiss
     let id: String
-    @State private var startAt = 8001
     @State private var wizard = false
 
     private var i: Int? { m.loaded.firstIndex(where: { $0.id == id }) }
@@ -1361,13 +1421,6 @@ struct FixtureProperties: View {
                 }
             }
             Spacer(minLength: 0)
-            Divider().overlay(Theme.hairline)
-            field("All Fixtures") {
-                HStack(spacing: 8) {
-                    box { TextField("", value: $startAt, format: .number.grouping(.never)).multilineTextAlignment(.trailing) }.frame(width: 90)
-                    Button("Number From Here") { m.numberByTypeChannels(from: startAt) }
-                }
-            }
         }
     }
 
@@ -1401,7 +1454,7 @@ struct FixtureProperties: View {
                             HStack(spacing: 12) {
                                 Text(c.offsets.count > 1 ? "\(c.offsets.min()!)–\(c.offsets.max()!)" : "\(c.offsets.first ?? 0)")
                                     .font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(Theme.accent).frame(width: 64, alignment: .leading)
-                                Text(EosShowNames.table[c.param] ?? Self.paramNames[c.param] ?? "Parameter \(c.param)").font(.system(size: 12))
+                                Text(EosShowNames.table[c.param] ?? EosParameterNames.table[c.param] ?? Self.paramNames[c.param] ?? "Parameter \(c.param)").font(.system(size: 12))
                                 Spacer()
                                 Text(c.slots.count > 1 && c.param != 1 ? "\(c.slots.count)" : "").font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
                                     .frame(width: 64, alignment: .trailing)
@@ -1428,7 +1481,9 @@ struct PresetsView: View {
     var mode: Mode = .both
     var allowsAdd = true      // off inside Rig Check: cards are only added from their own sidebar pages
     @EnvironmentObject var rig: RigCheckModel
+    @EnvironmentObject var m: AppModel
     @State private var count = 12
+    @State private var fromArchive: ArchiveKind?
 
     private struct Kind {
         var cat: String, title: String, blurb: String, tint: Color, word: String
@@ -1515,8 +1570,11 @@ struct PresetsView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 if mode == .both { Text(k.title).font(.system(size: 13, weight: .semibold)) }
-                if allowsAdd { Button { make(k.word.uppercased(), k.cat) } label: { Label("Add \(k.word)", systemImage: "plus") } }
+                if allowsAdd { Button { make(k.word.uppercased(), k.cat) } label: { Label("Add \(k.word)\(k.cat == "preset" ? "" : " Palette")", systemImage: "plus") } }
                 Spacer()
+                if allowsAdd, let ak = ArchiveKind.allCases.first(where: { RigPreset.cat(of: $0) == k.cat && $0 != .macro }) {
+                    Button { fromArchive = ak } label: { Label("Add From Archive", systemImage: "archivebox") }
+                }
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 170, maximum: 220), spacing: 8)], alignment: .leading, spacing: 8) {
                 ForEach($rig.presets) { $p in if inCat(p, k.cat) { card($p, k) } }
@@ -1535,6 +1593,9 @@ struct PresetsView: View {
             }.padding(16)
         }
         .onAppear { if mode == .intensity { count = 5 } else if mode == .focus { count = 12 } }
+        .sheet(item: $fromArchive) { k in
+            CopyToShowWizard(pickFrom: k) { _ in }.environmentObject(m)
+        }
     }
 }
 
@@ -1832,7 +1893,7 @@ struct EosLibraryPicker: View {
     ]
     private static func info(_ id: Int) -> (String, String) {
         if let n = names[id] { return n }
-        let n = EosShowNames.table[id]
+        let n = EosShowNames.table[id] ?? EosParameterNames.table[id]
         return (n ?? "Parameter \(id)", "")
     }
 
@@ -1872,7 +1933,7 @@ struct ShowTitle: View {
                     .frame(width: 240).padding(.vertical, 3).focused($focused).focusEffectDisabled()
                     .overlay(alignment: .bottom) { Rectangle().fill(Theme.accent).frame(height: 1.5) }
                     .onSubmit { commit() }
-                    .onExitCommand { editing = false }
+                    .onExitKey { editing = false }
                     .onChange(of: focused) { f in if !f && editing { commit() } }
                     .padding(.horizontal, 8)
             } else {

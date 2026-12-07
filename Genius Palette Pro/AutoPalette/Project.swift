@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 import UniformTypeIdentifiers
 
 /// Everything that makes up one show's palette set, saved as a single `.gpp` file.
@@ -110,21 +109,24 @@ extension AppModel {
     /// New Show from anywhere: the show is named and given its file first, then everything is saved into that file as you work.
     func requestNewShow() {
         if projectURL == nil && !library.items.isEmpty {   // an old unsaved session: its fixtures would be lost
-            let a = NSAlert()
-            a.messageText = "Start a New Show?"
-            a.informativeText = "The fixtures currently loaded are not saved in a show file and will be removed."
-            a.addButton(withTitle: "Clear Fixtures and Start New").hasDestructiveAction = true
-            a.addButton(withTitle: "Cancel")
-            guard a.runModal() == .alertFirstButtonReturn else { return }
+            Dialog.confirm(title: "Start a New Show?", message: "The fixtures currently loaded are not saved in a show file and will be removed.",
+                           button: "Clear Fixtures and Start New", destructive: true) { [self] in chooseNewShow() }
+        } else { chooseNewShow() }
+    }
+
+    private func chooseNewShow() {
+        #if canImport(AppKit)
+        Dialog.save(name: "", types: [Self.projectType], title: "New Show", prompt: "Create") { [self] url in begin(show: url) }
+        #else
+        Dialog.prompt(title: "New Show", message: "Name the show. It saves in the app's folder in Files as you work.", placeholder: "Show Name", button: "Create") { [self] text in
+            let name = text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: "-")
+            guard !name.isEmpty else { return }
+            begin(show: Platform.showsFolder.appendingPathComponent(name + ".gpp"))
         }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [Self.projectType]
-        panel.title = "New Show"
-        panel.message = "Name the show. It saves to this file as you work."
-        panel.prompt = "Create"
-        panel.nameFieldLabel = "Show Name"
-        panel.nameFieldStringValue = ""
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        #endif
+    }
+
+    private func begin(show url: URL) {
         newProject()
         if url.startAccessingSecurityScopedResource() {
             if let old = scopedProject, old != url { old.stopAccessingSecurityScopedResource() }
@@ -180,30 +182,21 @@ extension AppModel {
         guard let url = projectURL, let p = try? JSONDecoder().decode(ProjectFile.self, from: Data(contentsOf: backup)) else {
             setStatus("Couldn't read that backup", error: true); return
         }
-        let a = NSAlert()
-        a.messageText = "Revert to This Backup?"
-        a.informativeText = "The show goes back to how it was at \(Self.backupStamp(backup)). Its current state is backed up first."
-        a.addButton(withTitle: "Revert")
-        a.addButton(withTitle: "Cancel")
-        guard a.runModal() == .alertFirstButtonReturn else { return }
-        backUp()
-        apply(p)
-        write(to: url, quiet: true)
-        setStatus("Reverted to backup")
+        Dialog.confirm(title: "Revert to This Backup?", message: "The show goes back to how it was at \(Self.backupStamp(backup)). Its current state is backed up first.", button: "Revert") { [self] in
+            backUp()
+            apply(p)
+            write(to: url, quiet: true)
+            setStatus("Reverted to backup")
+        }
     }
 
     /// Saves a copy of the open show under a new name and leaves this one open.
     func duplicateShow() {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [Self.projectType]
-        panel.title = "Duplicate Show"
-        panel.prompt = "Duplicate"
-        panel.nameFieldLabel = "Show Name"
-        panel.nameFieldStringValue = projectName + " Copy"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        write(to: url, quiet: true)
-        RecentShows.add(url)
-        setStatus("Saved a copy as \(url.deletingPathExtension().lastPathComponent)")
+        Dialog.save(name: projectName + " Copy.gpp", types: [Self.projectType], title: "Duplicate Show", prompt: "Duplicate") { [self] url in
+            write(to: url, quiet: true)
+            RecentShows.add(url)
+            setStatus("Saved a copy as \(url.deletingPathExtension().lastPathComponent)")
+        }
     }
 
     func newProject() {
@@ -220,10 +213,7 @@ extension AppModel {
     }
 
     func openProject() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [Self.projectType, Self.legacyType]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        openProject(url: url)
+        Dialog.open(types: [Self.projectType, Self.legacyType]) { [self] url in openProject(url: url) }
     }
 
     func openProject(url: URL) {
@@ -246,11 +236,11 @@ extension AppModel {
     }
 
     func saveProjectAs() {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [Self.projectType]
-        panel.nameFieldStringValue = projectName + ".gpp"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        write(to: url)
+        #if canImport(AppKit)
+        Dialog.save(name: projectName + ".gpp", types: [Self.projectType]) { [self] url in write(to: url) }
+        #else
+        duplicateShow()   // on the iPad the show lives in the app's folder; Save As is a copy to wherever the user chooses
+        #endif
     }
 
     private func write(to url: URL, quiet: Bool = false) {
@@ -271,7 +261,7 @@ extension AppModel {
 
     private func remember(_ url: URL) {
         projectURL = url
-        if let b = try? url.bookmarkData(options: .withSecurityScope) { UserDefaults.standard.set(b, forKey: "lastProject") }
+        if let b = try? url.bookmarkData(options: .scoped) { UserDefaults.standard.set(b, forKey: "lastProject") }
         RecentShows.add(url)
     }
 
@@ -279,7 +269,7 @@ extension AppModel {
     func reopenLast() {
         guard projectURL == nil, loaded.isEmpty, let b = UserDefaults.standard.data(forKey: "lastProject") else { return }
         var stale = false
-        guard let url = try? URL(resolvingBookmarkData: b, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale),
+        guard let url = try? URL(resolvingBookmarkData: b, options: .scoped, relativeTo: nil, bookmarkDataIsStale: &stale),
               FileManager.default.fileExists(atPath: url.path) else { return }
         openProject(url: url)
     }
@@ -300,7 +290,7 @@ extension AppModel {
     func saveSession() {
         guard sessionReady else { return }
         // An open show saves back into its own file, so nothing is lost if you forget to press Save.
-        if let url = projectURL { write(to: url, quiet: true) }
+        if let url = projectURL, UserDefaults.standard.object(forKey: "autosave") as? Bool ?? true { write(to: url, quiet: true) }
         let n = gelNumbering
         let st = SessionState(step: step, byType: byType, steps: steps, off: Array(off), gelSelection: Array(gelSelection),
                               gelStart: gelStart, colorStart: colorStart, beamStart: beamStart,
@@ -329,7 +319,7 @@ extension AppModel {
     private func attachLastShow() {
         guard projectURL == nil, let b = UserDefaults.standard.data(forKey: "lastProject") else { return }
         var stale = false
-        guard let url = try? URL(resolvingBookmarkData: b, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale),
+        guard let url = try? URL(resolvingBookmarkData: b, options: .scoped, relativeTo: nil, bookmarkDataIsStale: &stale),
               FileManager.default.fileExists(atPath: url.path), url.startAccessingSecurityScopedResource() else { return }
         scopedProject = url
         projectURL = url
