@@ -58,7 +58,12 @@ final class ArchiveStore: ObservableObject {
     @discardableResult
     func add(_ found: [ArchiveItem]) -> Int {
         var n = 0
-        for var i in found where !isKnown(i) { i.ticked = false; items.append(i); n += 1 }
+        for var i in found where !isKnown(i) {
+            i.ticked = false
+            // An earlier, shorter copy of the same record (read before the reader kept whole records) is replaced.
+            if let k = items.firstIndex(where: { $0.kind == i.kind && $0.number == i.number && $0.label == i.label && $0.lines.count < i.lines.count }) { items[k] = i } else { items.append(i) }
+            n += 1
+        }
         return n
     }
 
@@ -71,6 +76,7 @@ final class ArchiveStore: ObservableObject {
         var kind: ArchiveKind?
         func flush() {
             defer { cur = []; kind = nil }
+            while let l = cur.last, l.trimmingCharacters(in: .whitespaces).isEmpty { cur.removeLast() }
             guard let kind, let head = cur.first else { return }
             let number = head.split(separator: " ", omittingEmptySubsequences: true).dropFirst().first.map(String.init) ?? ""
             var label = ""
@@ -89,13 +95,79 @@ final class ArchiveStore: ObservableObject {
                 continue
             }
             guard kind != nil else { continue }
-            if raw.first == " ", !raw.trimmingCharacters(in: .whitespaces).isEmpty { cur.append(raw) } else { flush() }
+            if raw.first == " " { cur.append(raw) } else { flush() }   // blank " " lines sit inside a record (Eos puts one after the Text line)
         }
         flush()
         return out
     }
 
     // MARK: Putting records back
+
+    // MARK: Copy to show
+
+    enum Clash: String, CaseIterable, Identifiable { case skip = "Skip It", free = "Use the Next Free Number"; var id: String { rawValue } }
+    enum Status: Equatable { case new, same, taken(String), moved(Int) }
+    struct Row: Identifiable { var id: UUID { item.id }; var item: ArchiveItem; var number: Int; var status: Status
+        var copies: Bool { if case .new = status { return true }; if case .moved = status { return true }; return false } }
+
+    private func macroOf(_ i: ArchiveItem, _ lib: MacroLibrary) -> MacroItem? {
+        lib.parse(text: (i.lines + [" "]).joined(separator: "\n")).first
+    }
+
+    /// Works out what copying would do without touching the show. Nothing already in the show is ever replaced.
+    func plan(_ picked: [ArchiveItem], starts: [ArchiveKind: Int], clash: Clash, macros: MacroLibrary?, rig: RigCheckModel?) -> [Row] {
+        var rows: [Row] = []
+        for k in ArchiveKind.allCases {
+            let list = picked.filter { $0.kind == k }.sorted { (Double($0.number) ?? 0) < (Double($1.number) ?? 0) }
+            guard let low = list.compactMap({ Double($0.number) }).min() else { continue }
+            let delta = starts[k].map { $0 - Int(low) } ?? 0
+            var used = Set<Int>()
+            func taken(_ n: Int) -> String? {
+                if k == .macro { return macros?.items.first { $0.number == n }.map { $0.name.isEmpty ? "Untitled" : $0.name } ?? (used.contains(n) ? "Chosen Above" : nil) }
+                return rig?.presets.first { $0.cat == RigPreset.cat(of: k) && $0.number == n }.map { $0.label.isEmpty ? "Untitled" : $0.label } ?? (used.contains(n) ? "Chosen Above" : nil)
+            }
+            for i in list {
+                let want = (Int(Double(i.number) ?? 0)) + delta
+                if k == .macro, let lib = macros, let mi = macroOf(i, lib), lib.items.contains(where: { $0.number == want && $0.name == mi.name && $0.contents == mi.contents }) {
+                    rows.append(Row(item: i, number: want, status: .same)); continue
+                }
+                if k != .macro, let r = rig?.presets.first(where: { $0.cat == RigPreset.cat(of: k) && $0.number == want && $0.label == i.label }) { _ = r
+                    rows.append(Row(item: i, number: want, status: .same)); continue
+                }
+                if let who = taken(want) {
+                    if clash == .skip { rows.append(Row(item: i, number: want, status: .taken(who))); continue }
+                    var n = want + 1
+                    while taken(n) != nil { n += 1 }
+                    used.insert(n); rows.append(Row(item: i, number: n, status: .moved(want))); continue
+                }
+                used.insert(want); rows.append(Row(item: i, number: want, status: .new))
+            }
+        }
+        return rows
+    }
+
+    /// Adds the rows that copy. Returns how many were added.
+    func copy(_ rows: [Row], macros: MacroLibrary?, rig: RigCheckModel?) -> Int {
+        var n = 0
+        for r in rows where r.copies {
+            if r.item.kind == .macro {
+                guard let lib = macros, var mi = macroOf(r.item, lib) else { continue }
+                mi.number = r.number; mi.include = false
+                lib.items.append(mi); n += 1
+            } else if let rig {
+                var card = RigPreset(number: r.number, label: r.item.label)
+                switch r.item.kind {
+                case .focus: card.focus = true
+                case .color: card.group = "colour"
+                case .beam: card.group = "beam"
+                case .intensity: card.group = "intensity"
+                default: break
+                }
+                rig.presets.append(card); n += 1
+            }
+        }
+        return n
+    }
 
     private static func fmt(_ v: Double) -> String {
         let s = String(format: "%.2f", v)
@@ -208,6 +280,7 @@ struct ArchiveItemList: View {
     @Binding var chosen: Set<UUID>
     var ticking = true
     var known: (ArchiveItem) -> Bool = { _ in false }
+    var trailing: AnyView? = nil
     var delete: ((ArchiveItem) -> Void)? = nil
     @State private var kind: ArchiveKind = .macro
     @State private var search = ""
@@ -228,6 +301,7 @@ struct ArchiveItemList: View {
                     Button("None") { for i in list { chosen.remove(i.id) } }.controlSize(.small)
                 }
                 ArchiveSearch(text: $search)
+                if let trailing { trailing }
             }.padding(.horizontal, 16).padding(.vertical, 10)
             Divider().overlay(Theme.hairline)
             ScrollView {
@@ -280,8 +354,10 @@ struct WizardSteps: View {
 struct ArchiveView: View {
     @EnvironmentObject var m: AppModel
     @ObservedObject private var store = ArchiveStore.shared
-    @State private var none: Set<UUID> = []
+    @State private var picked: Set<UUID> = []
     @State private var dropTargeted = false
+    @State private var copied: Int?
+    @State private var copying = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -301,8 +377,22 @@ struct ArchiveView: View {
                 .onTapGesture { NotificationCenter.default.post(name: .archiveImport, object: nil) }
                 .animation(.easeOut(duration: 0.15), value: dropTargeted)
             } else {
-                ArchiveItemList(items: store.items, chosen: $none, ticking: false) { i in store.items.removeAll { $0.id == i.id } }
+                ArchiveItemList(items: store.items, chosen: $picked, ticking: true, trailing: AnyView(
+                    Button { NotificationCenter.default.post(name: .archiveImport, object: nil) } label: { Label("Import", systemImage: "square.and.arrow.down") }
+                        .buttonStyle(EosKeyGrand()).fixedSize()
+                )) { i in store.items.removeAll { $0.id == i.id }; picked.remove(i.id) }
+                Divider().overlay(Theme.hairline)
+                HStack {
+                    Text(copied.map { "\($0) Copied to the Show" } ?? "\(picked.count) Chosen").foregroundStyle(Theme.inkDim)
+                    Spacer()
+                    Button { copying = true } label: { Text("Copy to Show").frame(width: 130) }
+                        .buttonStyle(EosKeyPrimary()).disabled(picked.isEmpty).fixedSize()
+                }.padding(16)
             }
+        }
+        .onChange(of: picked) { _ in copied = nil }
+        .sheet(isPresented: $copying) {
+            CopyToShowWizard(items: store.items.filter { picked.contains($0.id) }) { n in copied = n; picked = [] }.environmentObject(m)
         }
         .overlay { if dropTargeted && !store.items.isEmpty { RoundedRectangle(cornerRadius: 12).stroke(Theme.accent, lineWidth: 3).padding(6).allowsHitTesting(false) } }
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
@@ -362,15 +452,15 @@ struct ArchiveImportWizard: View {
             HStack {
                 Text(step == 0 ? "" : "\(chosen.count) of \(found.count) Chosen").foregroundStyle(Theme.inkDim)
                 Spacer()
-                Button { dismiss() } label: { Text("Cancel").frame(width: 90) }.keyboardShortcut(.cancelAction).fixedSize()
-                if step > 0 { Button { step -= 1 } label: { Text("Back").frame(width: 90) }.fixedSize() }
-                if step == 1 { Button { step = 2 } label: { Text("Next").frame(width: 90) }.buttonStyle(EosKeyPrimary()).disabled(chosen.isEmpty).keyboardShortcut(.defaultAction).fixedSize() }
+                Button { dismiss() } label: { Text("Cancel").frame(width: 130) }.keyboardShortcut(.cancelAction).fixedSize()
+                if step > 0 { Button { step -= 1 } label: { Text("Back").frame(width: 130) }.fixedSize() }
+                if step == 1 { Button { step = 2 } label: { Text("Next").frame(width: 130) }.buttonStyle(EosKeyPrimary()).disabled(chosen.isEmpty).keyboardShortcut(.defaultAction).fixedSize() }
                 if step == 2 {
-                    Button("Add to Archive") {
+                    Button {
                         let n = store.add(found.filter { chosen.contains($0.id) })
                         m.setStatus("Archived \(n) item\(n == 1 ? "" : "s")")
                         dismiss()
-                    }.buttonStyle(EosKeyPrimary()).keyboardShortcut(.defaultAction).fixedSize()
+                    } label: { Text("Add to Archive").frame(width: 130) }.buttonStyle(EosKeyPrimary()).keyboardShortcut(.defaultAction).fixedSize()
                 }
             }.padding(16)
         }
@@ -544,5 +634,97 @@ struct ArchiveExportWizard: View {
             catch { m.setStatus(error.localizedDescription, error: true) }
         }
         dismiss()
+    }
+}
+
+// MARK: - Copy to Show wizard
+
+struct CopyToShowWizard: View {
+    @EnvironmentObject var m: AppModel
+    @ObservedObject private var store = ArchiveStore.shared
+    @Environment(\.dismiss) private var dismiss
+    let items: [ArchiveItem]
+    let done: (Int) -> Void
+    @State private var step = 0
+    @State private var starts: [ArchiveKind: String] = [:]
+    @State private var clash: ArchiveStore.Clash = .skip
+
+    private var kinds: [ArchiveKind] { ArchiveKind.allCases.filter { k in items.contains { $0.kind == k } } }
+    private var rows: [ArchiveStore.Row] {
+        var s: [ArchiveKind: Int] = [:]
+        for (k, v) in starts { if let n = Int(v.trimmingCharacters(in: .whitespaces)) { s[k] = n } }
+        return store.plan(items, starts: s, clash: clash, macros: m.macros, rig: m.rig)
+    }
+
+    private func text(_ r: ArchiveStore.Row) -> (String, Color) {
+        switch r.status {
+        case .new: return ("New", Theme.accent)
+        case .same: return ("Already in the Show", Theme.inkFaint)
+        case .taken(let who): return ("Number Taken by \(who), Skipped", .orange)
+        case .moved(let from): return ("Moved From \(from)", Theme.accent)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Copy to Show").font(.title3.weight(.semibold))
+                WizardSteps(titles: ["Numbers", "Review"], at: step, onSelect: { step = $0 })
+            }.padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: .leading)
+            Divider().overlay(Theme.hairline)
+            Group {
+                if step == 0 {
+                    VStack(alignment: .leading, spacing: 16) {
+                        ForEach(kinds) { k in
+                            HStack {
+                                Text(k.title).frame(width: 170, alignment: .leading)
+                                Text("\(items.filter { $0.kind == k }.count)").foregroundStyle(Theme.inkDim).frame(width: 50, alignment: .leading)
+                                Spacer()
+                                Text("Start At").foregroundStyle(Theme.inkDim)
+                                TextField("Keep", text: Binding(get: { starts[k] ?? "" }, set: { starts[k] = $0 })).textFieldStyle(.roundedBorder).frame(width: 130).multilineTextAlignment(.trailing)
+                            }
+                        }
+                        Divider().overlay(Theme.hairline)
+                        HStack {
+                            Text("If a Number Is Taken").frame(width: 170, alignment: .leading)
+                            Picker("", selection: $clash) { ForEach(ArchiveStore.Clash.allCases) { Text($0.rawValue).tag($0) } }
+                                .pickerStyle(.segmented).labelsHidden().frame(width: 360)
+                            Spacer()
+                        }
+                        Text("Nothing already in the show is replaced.").foregroundStyle(Theme.inkFaint).font(.callout)
+                        Spacer()
+                    }.padding(24)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(rows) { r in
+                                let t = text(r)
+                                HStack(spacing: 10) {
+                                    Text("\(r.number)").font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.inkDim).frame(width: 64, alignment: .trailing)
+                                    Text(r.item.label.isEmpty ? "Untitled" : r.item.label).font(.system(size: 12)).lineLimit(1)
+                                    Spacer()
+                                    Text(r.item.kind.title).font(.system(size: 11)).foregroundStyle(Theme.inkFaint)
+                                    Text(t.0).font(.system(size: 11)).foregroundStyle(t.1).frame(width: 220, alignment: .trailing)
+                                }.padding(.horizontal, 16).padding(.vertical, 5).opacity(r.copies ? 1 : 0.6)
+                            }
+                        }.padding(.vertical, 6)
+                    }
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            Divider().overlay(Theme.hairline)
+            HStack {
+                let n = rows.filter(\.copies).count
+                Text(step == 0 ? "" : "\(n) to Copy, \(rows.count - n) Left Out").foregroundStyle(Theme.inkDim)
+                Spacer()
+                Button { dismiss() } label: { Text("Cancel").frame(width: 130) }.keyboardShortcut(.cancelAction).fixedSize()
+                if step > 0 { Button { step -= 1 } label: { Text("Back").frame(width: 130) }.fixedSize() }
+                if step == 0 { Button { step = 1 } label: { Text("Next").frame(width: 130) }.buttonStyle(EosKeyPrimary()).keyboardShortcut(.defaultAction).fixedSize() }
+                else {
+                    Button { done(store.copy(rows, macros: m.macros, rig: m.rig)); dismiss() } label: { Text("Copy to Show").frame(width: 130) }
+                        .buttonStyle(EosKeyPrimary()).disabled(n == 0).keyboardShortcut(.defaultAction).fixedSize()
+                }
+            }.padding(16)
+        }
+        .frame(width: 860, height: 620).background(Theme.bg).appearance()
     }
 }

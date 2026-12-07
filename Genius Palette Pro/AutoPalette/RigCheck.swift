@@ -55,6 +55,9 @@ struct RigPreset: Identifiable, Codable, Equatable {
     var focus: Bool? = nil      // legacy flag: a focus palette
     var group: String? = nil    // "intensity", "colour" or "beam" reference palettes; nil with focus nil means a preset
     var cat: String { focus == true ? "focus" : (group ?? "preset") }
+    static func cat(of k: ArchiveKind) -> String {
+        switch k { case .focus: return "focus"; case .color: return "colour"; case .beam: return "beam"; case .intensity: return "intensity"; default: return "preset" }
+    }
 }
 
 /// What travels between windows when palettes or presets are dragged into the rig check.

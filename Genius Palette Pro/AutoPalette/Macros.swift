@@ -33,8 +33,9 @@ final class MacroLibrary: ObservableObject {
     var ticked: [MacroItem] { items }
 
     /// Reads the `$MacroDef` records of an Eos ASCII export without adding them.
-    func parseASC(url: URL) throws -> [MacroItem] {
-        let text = try String(contentsOf: url, encoding: .utf8)
+    func parseASC(url: URL) throws -> [MacroItem] { parse(text: try String(contentsOf: url, encoding: .utf8)) }
+
+    func parse(text: String) -> [MacroItem] {
         var found: [MacroItem] = []
         var cur: MacroItem?
         func flush() { if let c = cur { found.append(c) }; cur = nil }
