@@ -100,7 +100,7 @@ struct RigCueListView: View {
             cell(nil, align: .leading) { head("Label") }
         }
         .font(.system(size: 12)).foregroundStyle(Color(white: 0.7))
-        .frame(height: 40).background(screen)
+        .frame(height: 40).background(screen).environment(\.colorScheme, .dark)
     }
 
     // MARK: rows
@@ -137,7 +137,7 @@ struct RigCueListView: View {
                 .onMove { from, to in rig.types[id]?.steps.move(fromOffsets: from, toOffset: to) }
             if t.startsFull { fixedRow("\(last)", "Out", link: rig.linkLists ? "Next List" : "") }
         }
-        .listStyle(.plain).scrollContentBackground(.hidden).background(screen)
+        .listStyle(.plain).scrollContentBackground(.hidden).background(screen).environment(\.colorScheme, .dark)  // the grid is always a dark console screen
         .onDeleteKey { remove(id: id) }
         .onCopyKey { rig.copy(picks, from: id); return rig.clipboard.isEmpty ? [] : [NSItemProvider(object: "autopalette-rigcopy" as NSString)] }
         .onPasteKey { paste(id: id) }

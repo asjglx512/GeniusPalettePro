@@ -182,6 +182,7 @@ struct ContentView: View {
 // MARK: - library
 
 struct LibrarySidebar: View {
+    @EnvironmentObject var rig: RigCheckModel
     @AppStorage("gdtfShareUnlocked") private var gdtfShareOn = false
     @EnvironmentObject var m: AppModel
     @Binding var importing: Bool
@@ -218,8 +219,16 @@ struct LibrarySidebar: View {
         .padding(.horizontal, 4).padding(.vertical, 3)
         .background(RoundedRectangle(cornerRadius: Theme.cr).fill(on ? Theme.accent.opacity(0.16) : Color.clear))
         .contentShape(Rectangle())
-        .onTapGesture { m.tab = tab }
+        .onTapGesture { if tab == .rig { openRig() } else { m.tab = tab } }
         .listRowBackground(Color.clear)
+    }
+
+    /// Rig Check opens on the whole show so any fixture can be picked inside it; a fixture already picked in the sidebar is the one shown.
+    private func openRig() {
+        let picked = m.loaded.count == 1 && m.library.items.count > 1 ? m.loaded.first?.id : nil
+        if m.loaded.count != m.library.items.count { m.show(m.library.items) }
+        if let picked { rig.selected = picked }
+        m.tab = .rig
     }
 
     var body: some View {
