@@ -94,6 +94,11 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				"en-GB",
+				fr,
+				de,
+				es,
+				it,
 				Base,
 			);
 			mainGroup = A10000010000000000000005;
@@ -210,7 +215,7 @@
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "AutoPalette sends OSC commands to your lighting console on the local network.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MARKETING_VERSION = 0.5.1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.autopalette.AutoPalette;
+				PRODUCT_BUNDLE_IDENTIFIER = com.geniuspalette.app;
 				PRODUCT_NAME = "Genius Palette Pro";
 				SWIFT_VERSION = 5.0;
 			};
@@ -247,7 +252,7 @@
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "AutoPalette sends OSC commands to your lighting console on the local network.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MARKETING_VERSION = 0.5.1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.autopalette.AutoPalette;
+				PRODUCT_BUNDLE_IDENTIFIER = com.geniuspalette.app;
 				PRODUCT_NAME = "Genius Palette Pro";
 				SWIFT_VERSION = 5.0;
 			};

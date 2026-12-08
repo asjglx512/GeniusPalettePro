@@ -8,6 +8,7 @@ struct RigCueListView: View {
     @State private var allTime = 2.0
     @State private var allFollow = 2.0
     @State private var confirmClear = false
+    @Environment(\.undoManager) private var undo
 
     private let w = (tick: CGFloat(30), cue: CGFloat(64), time: CGFloat(68), dur: CGFloat(60), fw: CGFloat(70), link: CGFloat(84))
 
@@ -40,10 +41,12 @@ struct RigCueListView: View {
                 HStack(spacing: 4) { Text("Cue List"); TextField("", value: tb(id, \.list, 101), format: .number.grouping(.never)).frame(width: 56) }
                 HStack(spacing: 4) { Text("First Cue"); TextField("", value: tb(id, \.firstCue, 1), format: .number.grouping(.never)).frame(width: 46) }
                 Toggle("Auto Intensity", isOn: Binding(get: { rig.types[id]?.startsFull ?? true }, set: { rig.types[id]?.startsFull = $0 }))
+                Toggle("Release At End", isOn: Binding(get: { rig.types[id]?.releases ?? false }, set: { rig.types[id]?.releases = $0 }))
             }
-            Toggle("Link Each List to the Next", isOn: $rig.linkLists)
+            Toggle("One Cue List for the Show", isOn: $rig.oneList)
+            if !rig.oneList { Toggle("Link Each List to the Next", isOn: $rig.linkLists) }
             Spacer()
-        }.font(.system(size: 12)).padding(10)
+        }.font(.system(size: Theme.fBody)).padding(10)
     }
 
     private func allCues(_ id: String) -> some View {
@@ -63,9 +66,9 @@ struct RigCueListView: View {
             Spacer()
             Button(role: .destructive) { confirmClear = true } label: { Label("Clear List", systemImage: "trash") }
                 .disabled(rig.types[id]?.steps.isEmpty ?? true)
-        }.font(.system(size: 12)).padding(.horizontal, 10).padding(.vertical, 7)
+        }.font(.system(size: Theme.fBody)).padding(.horizontal, 10).padding(.vertical, 7)
         .confirmationDialog("Clear This List?", isPresented: $confirmClear) {
-            Button("Clear This List", role: .destructive) { rig.types[id]?.steps = []; picks = [] }
+            Button("Clear This List", role: .destructive) { snapshot(id, "Clear List"); rig.types[id]?.steps = []; picks = [] }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Every cue in this fixture type's list is removed.") }
     }
@@ -94,20 +97,20 @@ struct RigCueListView: View {
             cell(w.tick) { Color.clear }
             cell(w.cue, divider: true, align: .leading) { head("Cue") }
             cell(w.time) { head("Int\nUp") }; cell(w.time) { head("Int\nDown") }
-            cell(w.time) { head("Focus") }; cell(w.time) { head("Color") }; cell(w.time) { head("Beam") }
+            cell(w.time) { head("Focus") }; cell(w.time) { head(String(localized: "Color")) }; cell(w.time) { head("Beam") }
             cell(w.dur, divider: true) { head("Dur") }
             cell(w.fw) { head("Fw/Hg") }; cell(w.link, divider: true) { head("Link") }
             cell(nil, align: .leading) { head("Label") }
         }
-        .font(.system(size: 12)).foregroundStyle(Color(white: 0.7))
+        .font(.system(size: Theme.fBody)).foregroundStyle(Color(white: 0.7))
         .frame(height: 40).background(screen).environment(\.colorScheme, .dark)
     }
 
     // MARK: rows
 
     /// Cue numbers as the export will number them: Auto Intensity first when on, then each ticked cue in order.
-    private func numbers(_ t: RigType) -> [UUID: Int] {
-        var n = t.firstCue + (t.startsFull ? 1 : 0), out: [UUID: Int] = [:]
+    private func numbers(_ t: RigType, first: Int) -> [UUID: Int] {
+        var n = first + (t.startsFull ? 1 : 0), out: [UUID: Int] = [:]
         for s in t.steps where s.enabled { out[s.id] = n; n += 1 }
         return out
     }
@@ -125,17 +128,20 @@ struct RigCueListView: View {
     }
 
     private func list(id: String, t: RigType) -> some View {
-        let nums = numbers(t)
-        let last = t.firstCue + (t.startsFull ? 1 : 0) + t.steps.filter(\.enabled).count
+        let first = rig.place(id, loaded: m.loaded).first
+        let nums = numbers(t, first: first)
+        let last = first + (t.startsFull ? 1 : 0) + t.steps.filter(\.enabled).count
+        let rel = last + (t.startsFull ? 1 : 0)
         let pals = Dictionary(m.selected.map { ($0.slot, $0.type) }, uniquingKeysWith: { a, _ in a })
         // A cue that starts by itself because the cue before it has a follow or hang is drawn indented with an arrow, as the console does.
         var follows: [UUID: Bool] = [:], prev = false
         for s in t.steps where s.enabled { follows[s.id] = prev; prev = s.follow > 0 }
         return List(selection: $picks) {
-            if t.startsFull { fixedRow("\(t.firstCue)", "Lights Full") }
+            if t.startsFull { fixedRow("\(first)", "Lights Full") }
             ForEach(t.steps) { s in row(id: id, s: s, number: nums[s.id], col: column(of: s, pals), follows: follows[s.id] ?? false, hang: t.fromCompletion) }
                 .onMove { from, to in rig.types[id]?.steps.move(fromOffsets: from, toOffset: to) }
-            if t.startsFull { fixedRow("\(last)", "Out", link: rig.linkLists ? "Next List" : "") }
+            if t.startsFull { fixedRow("\(last)", "Out", link: t.releases ? "" : rig.linkLists ? "Next List" : "") }
+            if t.releases { fixedRow("\(rel)", "Release", link: rig.linkLists ? "Next List" : "", time: "0") }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).background(screen).environment(\.colorScheme, .dark)  // the grid is always a dark console screen
         .onDeleteKey { remove(id: id) }
@@ -144,20 +150,20 @@ struct RigCueListView: View {
     }
 
     private func outline<C: View>(_ c: () -> C) -> some View {
-        c().frame(height: 24).overlay(RoundedRectangle(cornerRadius: 4).stroke(box, lineWidth: 1))
+        c().frame(height: 24).overlay(RoundedRectangle(cornerRadius: Theme.crTiny).stroke(box, lineWidth: 1))
     }
 
-    private func fixedRow(_ cue: String, _ label: String, link: String = "") -> some View {
+    private func fixedRow(_ cue: String, _ label: String, link: String = "", time: String = "3") -> some View {
         HStack(spacing: 0) {
             cell(w.tick) { Color.clear }
-            cell(w.cue, divider: true, align: .leading) { Text(cue).font(.system(size: 14, weight: .bold)).foregroundStyle(Color(white: 0.55)) }
-            cell(w.time * 2) { outline { Text("3").foregroundStyle(Color(white: 0.55)).frame(maxWidth: .infinity) } }
+            cell(w.cue, divider: true, align: .leading) { Text(cue).font(.system(size: Theme.fTitle, weight: .bold)).foregroundStyle(Color(white: 0.55)) }
+            cell(w.time * 2) { outline { Text(time).foregroundStyle(Color(white: 0.55)).frame(maxWidth: .infinity) } }
             cell(w.time) { Color.clear }; cell(w.time) { Color.clear }; cell(w.time) { Color.clear }
-            cell(w.dur, divider: true) { Text("3").foregroundStyle(Color(white: 0.45)) }
+            cell(w.dur, divider: true) { Text(time).foregroundStyle(Color(white: 0.45)) }
             cell(w.fw) { Color.clear }; cell(w.link, divider: true) { Text(link).foregroundStyle(Color(white: 0.55)) }
             cell(nil, align: .leading) { Text(label).foregroundStyle(Color(white: 0.55)) }
         }
-        .font(.system(size: 13).monospacedDigit())
+        .font(.system(size: Theme.fLabel).monospacedDigit())
         .listRowInsets(EdgeInsets()).frame(height: 35).background(screen)
     }
 
@@ -168,17 +174,17 @@ struct RigCueListView: View {
             cell(w.tick) {
                 let enabled = sbind(id, s.id, \.enabled, true)
                 Button { enabled.wrappedValue.toggle() } label: {
-                    RoundedRectangle(cornerRadius: 3).fill(enabled.wrappedValue ? Theme.accent : Color.clear)
-                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(enabled.wrappedValue ? Theme.accent : box, lineWidth: 1)).frame(width: 12, height: 12)
+                    RoundedRectangle(cornerRadius: Theme.crTiny).fill(enabled.wrappedValue ? Theme.accent : Color.clear)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.crTiny).stroke(enabled.wrappedValue ? Theme.accent : box, lineWidth: 1)).frame(width: 12, height: 12)
                 }.buttonStyle(.plain)
             }
             cell(w.cue, divider: true, align: .leading) {
                 HStack(spacing: 3) {
-                    if follows { Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color(white: 0.7)) }
-                    Text(number.map(String.init) ?? "–").font(.system(size: 14, weight: .bold))
+                    if follows { Image(systemName: "chevron.right").font(.system(size: Theme.fMicro, weight: .bold)).foregroundStyle(Color(white: 0.7)) }
+                    Text(number.map(String.init) ?? "–").font(.system(size: Theme.fTitle, weight: .bold))
                 }
                     .padding(.leading, follows ? 14 : 6).padding(.trailing, 6).frame(height: 26)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(on ? Theme.accent : Color.clear, lineWidth: 1.5))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.crTiny).stroke(on ? Theme.accent : Color.clear, lineWidth: 1.5))
             }
             if col == .intensity {
                 if up.wrappedValue == down.wrappedValue {
@@ -200,13 +206,13 @@ struct RigCueListView: View {
                         num(sbind(id, s.id, \.follow, 0), dim: s.follow == 0).frame(width: 36)
                     }
                     .padding(.horizontal, 6).frame(height: 24)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color(white: s.follow > 0 ? 0.4 : 0.22), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.crTiny).stroke(Color(white: s.follow > 0 ? 0.4 : 0.22), lineWidth: 1))
                 }
             }
             cell(w.link, divider: true) { Color.clear }
             cell(nil, align: .leading) { TextField("Label", text: sbind(id, s.id, \.label, "")).textFieldStyle(.plain) }
         }
-        .font(.system(size: 13).monospacedDigit()).opacity(s.enabled ? 1 : 0.4)
+        .font(.system(size: Theme.fLabel).monospacedDigit()).opacity(s.enabled ? 1 : 0.4)
         .listRowInsets(EdgeInsets()).frame(height: 35)
         .background(on ? Color(white: 0.13) : screen)
         .contextMenu {
@@ -225,7 +231,12 @@ struct RigCueListView: View {
         if let n = r.note { m.setStatus(n, error: true) }
     }
 
+    private func snapshot(_ id: String, _ name: String) {
+        undo?.remember(name, on: rig, was: rig.types[id]?.steps ?? [], now: { rig.types[id]?.steps ?? [] }, apply: { rig.types[id]?.steps = $0 })
+    }
+
     private func remove(id: String) {
+        snapshot(id, picks.count > 1 ? "Delete Cues" : "Delete Cue")
         rig.types[id]?.steps.removeAll { picks.contains($0.id) }
         picks = []
     }

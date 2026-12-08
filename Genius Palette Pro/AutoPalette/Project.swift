@@ -71,7 +71,7 @@ extension AppModel {
         for f in p.fixtures {
             if let eid = f.eosID {
                 if let entry = entryByID[eid] { items.append(library.addEos(entry)) }
-                else { setStatus("\(f.name): Eos library not loaded", error: true) }
+                else { setStatus("\(f.name): the Eos fixture library isn't loaded. Load it in Settings, then reopen the show.", error: true) }
                 continue
             }
             do {
@@ -107,7 +107,8 @@ extension AppModel {
     }
 
     /// New Show from anywhere: the show is named and given its file first, then everything is saved into that file as you work.
-    func requestNewShow() {
+    func requestNewShow(from template: PaletteTemplate? = nil) {
+        pendingTemplate = template
         if projectURL == nil && !library.items.isEmpty {   // an old unsaved session: its fixtures would be lost
             Dialog.confirm(title: "Start a New Show?", message: "The fixtures currently loaded are not saved in a show file and will be removed.",
                            button: "Clear Fixtures and Start New", destructive: true) { [self] in chooseNewShow() }
@@ -133,6 +134,7 @@ extension AppModel {
             scopedProject = url
         }
         customName = url.deletingPathExtension().lastPathComponent
+        if let t = pendingTemplate { apply(t); pendingTemplate = nil }
         write(to: url)
         startOpen = false
         startBackups()
@@ -160,7 +162,11 @@ extension AppModel {
 
     /// Copies the open show into the backup folder, unless nothing has changed since the last copy.
     func backUp() {
-        guard projectURL != nil, let dir = backupFolder(), let data = try? JSONEncoder().encode(makeProject()) else { return }
+        guard projectURL != nil, let dir = backupFolder() else { return }
+        // The timer wakes the app every fifteen minutes; if the show hasn't been written since the last backup there is nothing new to keep.
+        if let h = lastWriteHash, h == lastBackupHash { return }
+        guard let data = try? JSONEncoder().encode(makeProject()) else { return }
+        lastBackupHash = lastWriteHash
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         refreshBackups()
         if let last = backupList.first, (try? Data(contentsOf: last)) == data { return }
@@ -180,7 +186,7 @@ extension AppModel {
 
     func restore(backup: URL) {
         guard let url = projectURL, let p = try? JSONDecoder().decode(ProjectFile.self, from: Data(contentsOf: backup)) else {
-            setStatus("Couldn't read that backup", error: true); return
+            setStatus("Couldn't read that backup. It may be damaged, so try an older one.", error: true); return
         }
         Dialog.confirm(title: "Revert to This Backup?", message: "The show goes back to how it was at \(Self.backupStamp(backup)). Its current state is backed up first.", button: "Revert") { [self] in
             backUp()
@@ -216,7 +222,9 @@ extension AppModel {
         Dialog.open(types: [Self.projectType, Self.legacyType]) { [self] url in openProject(url: url) }
     }
 
-    func openProject(url: URL) {
+    func openProject(url: URL) { withBusy(String(localized: "Opening Show…")) { self.openProjectNow(url: url) } }
+
+    private func openProjectNow(url: URL) {
         // Keep access to the file for as long as it is the open show, so changes can be saved back to it.
         if url.startAccessingSecurityScopedResource() {
             if let old = scopedProject, old != url { old.stopAccessingSecurityScopedResource() }
@@ -228,7 +236,7 @@ extension AppModel {
             remember(url)
             startOpen = false
             startBackups()
-        } catch { setStatus("Couldn't open \(url.lastPathComponent): \(error.localizedDescription)", error: true) }
+        } catch { setStatus("Couldn't open \(url.lastPathComponent): \(error.localizedDescription) Check it is a Genius Palette Pro show.", error: true) }
     }
 
     func saveProject() {
@@ -243,6 +251,41 @@ extension AppModel {
         #endif
     }
 
+    /// The same save as `write(quiet: true)`, but the encoding, comparing and disk write happen off the main thread, and nothing is written
+    /// when the show is identical to what is already on disk. Used for the automatic saves while you work.
+    private func autosave(to url: URL) {
+        if autosaving { autosavePending = true; return }
+        autosaving = true
+        let project = makeProject()
+        let last = lastWriteHash
+        Task.detached(priority: .utility) { [weak self] in
+            let enc = JSONEncoder()
+            enc.outputFormatting = .sortedKeys
+            let (hash, failure): (Int?, String?) = {
+                do {
+                    let data = try enc.encode(project)
+                    let h = data.hashValue
+                    if h != last {
+                        do { try data.write(to: url, options: .atomic) } catch { try data.write(to: url) }
+                    }
+                    return (h, nil)
+                } catch { return (nil, error.localizedDescription) }
+            }()
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.autosaving = false
+                if let failure { self.setStatus("Couldn't save \(url.lastPathComponent): \(failure) Check the disk has room and the file isn't locked, or use Save Show As.", error: true) }
+                else if let h = hash {
+                    self.lastWriteHash = h
+                    if self.savedHash == nil { self.savedHash = h }
+                    let dirty = h != self.savedHash
+                    if dirty != self.unsaved { self.unsaved = dirty }
+                }
+                if self.autosavePending { self.autosavePending = false; self.autosave(to: url) }
+            }
+        }
+    }
+
     private func write(to url: URL, quiet: Bool = false) {
         do {
             let enc = JSONEncoder()
@@ -253,10 +296,11 @@ extension AppModel {
             if !quiet { remember(url); setStatus("Saved \(url.lastPathComponent)") }
             // The file is kept current as you work; the * only tells you whether you have pressed Save since the last change.
             let h = data.hashValue
+            lastWriteHash = h
             if !quiet || savedHash == nil { savedHash = h }
             let dirty = h != savedHash
             if dirty != unsaved { unsaved = dirty }
-        } catch { setStatus("Couldn't save \(url.lastPathComponent): \(error.localizedDescription)", error: true) }
+        } catch { setStatus("Couldn't save \(url.lastPathComponent): \(error.localizedDescription) Check the disk has room and the file isn't locked, or use Save Show As.", error: true) }
     }
 
     private func remember(_ url: URL) {
@@ -287,10 +331,12 @@ struct SessionState: Codable {
 }
 
 extension AppModel {
-    func saveSession() {
+    func saveSession(final: Bool = false) {
         guard sessionReady else { return }
         // An open show saves back into its own file, so nothing is lost if you forget to press Save.
-        if let url = projectURL, UserDefaults.standard.object(forKey: "autosave") as? Bool ?? true { write(to: url, quiet: true) }
+        if let url = projectURL, UserDefaults.standard.object(forKey: "autosave") as? Bool ?? true {
+            if final { write(to: url, quiet: true) } else { autosave(to: url) }
+        }
         let n = gelNumbering
         let st = SessionState(step: step, byType: byType, steps: steps, off: Array(off), gelSelection: Array(gelSelection),
                               gelStart: gelStart, colorStart: colorStart, beamStart: beamStart,
@@ -325,6 +371,9 @@ extension AppModel {
         projectURL = url
         // The rig check's presets live in the app's settings between launches. If those came up empty but the show file has them, take the file's.
         if let data = try? Data(contentsOf: url), let file = try? JSONDecoder().decode(ProjectFile.self, from: data) {
+            // The archive and macros aren't kept between launches anywhere but the show file, so they come back from it.
+            if ArchiveStore.shared.items.isEmpty, let a = file.archive, !a.isEmpty { ArchiveStore.shared.items = a }
+            if (macros?.items.isEmpty ?? false), let mm = file.macros, !mm.isEmpty { macros?.items = mm }
             if (rig?.presets.isEmpty ?? false), let rp = file.rigPresets, !rp.isEmpty { rig?.presets = rp }
             if let rt = file.rigTypes, (rig?.types.values.allSatisfy { $0.steps.isEmpty } ?? false), rt.values.contains(where: { !$0.steps.isEmpty }) { rig?.types = KeyMigration.steps(rt) }
         }

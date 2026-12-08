@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 import UniformTypeIdentifiers
 import Combine
 
@@ -44,25 +45,33 @@ final class AppModel: ObservableObject {
     @Published var eosShow: EosShow?
     @Published var calibration: Calibration? = CalibrationStore.load()
     @Published var calBusy = false
-    @Published var fixtureIndex: [LibEntry] = EosFixtureLibrary.loadIndex() { didSet { entryByID = Dictionary(fixtureIndex.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) } }
+    @Published var busyText: String?   // shown as a progress pill while something big is running
+    @Published var fixtureIndex: [LibEntry] = EosFixtureLibrary.loadIndex() { didSet { entryByID = Dictionary(fixtureIndex.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }); tokenIndex = nil } }
     private(set) var entryByID: [String: LibEntry] = [:]
+    fileprivate var tokenIndex: (sets: [Set<String>], inverted: [String: [Int]])?
     @Published var manufacturers: [Int: String] = EosFixtureLibrary.loadManufacturers()
     weak var rig: RigCheckModel?
+    var pendingTemplate: PaletteTemplate?   // applied when the new show is created
     weak var macros: MacroLibrary?
     var scopedProject: URL?
     var seenOptional: Set<String> = []     // optional palettes already offered, so only new ones start unticked
     /// Changes since the last Save, shown as * after the show's name. Held apart so flipping it redraws only the title, never the sidebar mid-drag.
     let saveState = SaveState()
     var unsaved: Bool { get { saveState.unsaved } set { if saveState.unsaved != newValue { saveState.unsaved = newValue } } }
+    var autosaving = false, autosavePending = false
+    var lastBackupHash: Int?
+    var lastWriteHash: Int?             // what is on disk after the last write, so an unchanged show isn't written again
     var savedHash: Int?                // what the show looked like at the last Save (or when it was opened)
     var sessionReady = false          // set once the last session has been restored, so launch can't overwrite it
+    /// How long the show waits after a change before saving itself: longer in Low Power Mode, to spare the battery.
+    static var saveDelay: Double { ProcessInfo.processInfo.isLowPowerModeEnabled ? 10 : 3 }
     private var sessionSink: AnyCancellable?
     private var librarySink: AnyCancellable?
     init() {
         // The sidebar reads the library through this model, so a move or removal there has to redraw it.
         librarySink = library.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         entryByID = Dictionary(fixtureIndex.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        sessionSink = objectWillChange.debounce(for: .seconds(1), scheduler: DispatchQueue.main).sink { [weak self] _ in self?.saveSession() }
+        sessionSink = objectWillChange.debounce(for: .seconds(Self.saveDelay), scheduler: DispatchQueue.main).sink { [weak self] _ in self?.saveSession() }
     }
     var libCache: [String: LibPersonality] = [:]
     var candCache: [String: [LibEntry]] = [:]
@@ -73,6 +82,7 @@ final class AppModel: ObservableObject {
     var eosShowText: String?
     @Published var projectURL: URL?
     @Published var showEosPicker = false
+    @Published var channelSetup: [String] = []   // newly added fixture types waiting for their channel numbers
     @Published var showGDTFPicker = false
     let gdtfStore = GDTFStore()
     let share = GDTFShareClient()
@@ -95,6 +105,7 @@ final class AppModel: ObservableObject {
 
     @Published var status = ""
     @Published var statusIsError = false
+    @Published var exportReceipt: ExportReceipt?
     @Published var sending = false
 
     var hasFixtures: Bool { !loaded.isEmpty }
@@ -257,7 +268,7 @@ final class AppModel: ObservableObject {
 
     /// Adds several GDTF files to the library at once and shows the last one.
     func load(urls: [URL]) {
-        var last: LibraryItem?, failed: [String] = []
+        var last: LibraryItem?, failed: [String] = [], fresh: [String] = []
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -265,18 +276,29 @@ final class AppModel: ObservableObject {
                 let data = try Data(contentsOf: url)
                 let fx = try GDTF.load(data: data)
                 last = try library.add(data: data, fileName: url.lastPathComponent, fixture: fx)
+                if let l = last, !loaded.contains(where: { $0.id == l.id }) { fresh.append(l.id) }
             } catch { failed.append(url.lastPathComponent) }
         }
-        if last != nil { show(library.items) }
-        if !failed.isEmpty { setStatus("Couldn't read: " + failed.joined(separator: ", "), error: true) }
+        if last != nil { show(library.items); offerChannels(fresh) }
+        if !failed.isEmpty { setStatus("Couldn't read: " + failed.joined(separator: ", ") + ". Check they are GDTF files and not damaged.", error: true) }
         else if urls.count > 1 { setStatus("Added \(urls.count) fixtures") }
+    }
+
+    /// Asks for By Type and unit channels once the picker that added the fixtures has closed.
+    func offerChannels(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
+            channelSetup = (channelSetup + ids).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        }
     }
 
     enum ImportTarget { case library, show, both }
 
     /// Imports GDTF files into the downloaded GDTF library, the show, or both.
-    func importGDTF(urls: [URL], to target: ImportTarget) {
-        var failed: [String] = [], n = 0
+    func importGDTF(urls: [URL], to target: ImportTarget) { withBusy(String(localized: "Importing GDTF…")) { self.importGDTFNow(urls: urls, to: target) } }
+
+    private func importGDTFNow(urls: [URL], to target: ImportTarget) {
+        var failed: [String] = [], n = 0, fresh: [String] = []
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -284,12 +306,12 @@ final class AppModel: ObservableObject {
                 let data = try Data(contentsOf: url)
                 let fx = try GDTF.load(data: data)
                 if target != .show { try gdtfStore.addFile(data: data, fixture: fx) }
-                if target != .library { _ = try library.add(data: data, fileName: url.lastPathComponent, fixture: fx) }
+                if target != .library { let it = try library.add(data: data, fileName: url.lastPathComponent, fixture: fx); if !loaded.contains(where: { $0.id == it.id }) { fresh.append(it.id) } }
                 n += 1
             } catch { failed.append(url.lastPathComponent) }
         }
-        if target != .library && n > 0 { show(library.items) }
-        if !failed.isEmpty { setStatus("Couldn't read: " + failed.joined(separator: ", "), error: true) }
+        if target != .library && n > 0 { show(library.items); offerChannels(fresh) }
+        if !failed.isEmpty { setStatus("Couldn't read: " + failed.joined(separator: ", ") + ". Check they are GDTF files and not damaged.", error: true) }
         else if n > 0 { setStatus(target == .library ? "Imported \(n) to the library" : "Added \(n) fixtures") }
     }
 
@@ -321,11 +343,14 @@ final class AppModel: ObservableObject {
         do {
             let fx = try GDTF.load(data: data)
             let item = try library.add(data: data, fileName: "\(s.manufacturer)@\(s.fixture)@\(s.revision).gdtf", fixture: fx)
-            show(loaded.map(\.item) + (loaded.contains(where: { $0.id == item.id }) ? [] : [item]))
+            let isNew = !loaded.contains(where: { $0.id == item.id })
+            show(loaded.map(\.item) + (isNew ? [item] : []))
+            if isNew { offerChannels([item.id]) }
         } catch { setStatus(error.localizedDescription, error: true) }
     }
 
     func show(_ items: [LibraryItem]) {
+        let t0 = Date(); defer { Perf.log.notice("show(\(items.count)) \(Int(Date().timeIntervalSince(t0) * 1000)) ms") }
         var out: [LoadedFixture] = []
         var imgs: [String: PlatformImage] = [:]
         for item in items {
@@ -338,7 +363,7 @@ final class AppModel: ObservableObject {
                     for (k, v) in c.images { imgs["\(idx):\(k)"] = v }
                 } else if let eid = item.eosID {
                     guard let entry = entryByID[eid], let lp = EosFixtureLibrary.personality(entry) else {
-                        throw EosFixtureLibrary.Failure(errorDescription: "\(item.name): Eos library not loaded")
+                        throw EosFixtureLibrary.Failure(errorDescription: "\(item.name): the Eos fixture library isn't loaded. Load it in Settings, then add the fixture again.")
                     }
                     fx = PersonalityBuilder.toFixture(lp)
                     libCache[entry.id] = lp
@@ -432,9 +457,15 @@ final class AppModel: ObservableObject {
         return em.count > 3 && em.allSatisfy { rec.spectra[$0.param]?.count == 41 }
     }
 
+    private var calCandCache: [String: [CalRecord]] = [:]
     func calCandidates(for i: Int) -> [CalRecord] {
         guard let cal = calibration, i < loaded.count, let k = colourKind(loaded[i]) else { return [] }
-        return CalibrationMatch.candidates(cal, kind: k, emitterParams: emitterParams(loaded[i]))
+        let params = emitterParams(loaded[i])
+        let key = "\(k)|\(params.sorted().joined(separator: ","))|\(cal.records.count)|\(libraryDate?.timeIntervalSince1970 ?? 0)"
+        if let hit = calCandCache[key] { return hit }
+        let r = CalibrationMatch.candidates(cal, kind: k, emitterParams: params)
+        calCandCache[key] = r
+        return r
     }
 
     func importCalibration(url: URL) {
@@ -462,7 +493,18 @@ final class AppModel: ObservableObject {
 
     // MARK: Eos show file (compatibility)
 
-    func loadShow(url: URL) {
+    /// Shows the progress pill, lets it draw, then runs work that would otherwise freeze the window without explanation.
+    func withBusy(_ text: String, _ work: @escaping () -> Void) {
+        busyText = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            work()
+            self?.busyText = nil
+        }
+    }
+
+    func loadShow(url: URL) { withBusy(String(localized: "Reading Eos ASCII…")) { self.loadShowNow(url: url) } }
+
+    private func loadShowNow(url: URL) {
         if ["esf3d", "esf2", "esf"].contains(url.pathExtension.lowercased()) {
             setStatus("This is a native Eos show file, which can't be read. In Eos choose File, Export, ASCII and pick the .asc file instead.", error: true); return
         }
@@ -571,7 +613,7 @@ final class AppModel: ObservableObject {
     /// Why the ASCII export can't be trusted yet (empty when it can).
     var ascProblems: [String] { ascProblems(byType: byType) }
     func ascProblems(byType: Bool) -> [String] {
-        guard let show = eosShow else { return ["Load an Eos show file first"] }
+        guard let show = eosShow else { return ["Existing-show exports need your Eos show file. Load it in Settings, Eos Show File."] }
         var p = EosASCIIExport.check(ascTypes, show: show, byType: byType).errors
         for i in loaded.indices { if let r = report(for: i), !r.safe { p.append("\(names[i]): GDTF and Eos personality differ") } }
         return p
@@ -581,19 +623,33 @@ final class AppModel: ObservableObject {
         let problems = ascProblems(byType: byType)
         guard let show = eosShow, problems.isEmpty else { setStatus(problems.first ?? "Can't export.", error: true); return }
         let r = EosASCIIExport.asc(selected.filter(choice.keeps), types: ascTypes, show: show, byType: byType)
-        save(r.text, name: "\(baseName)_palettes.asc", type: UTType(filenameExtension: "asc") ?? .plainText)
+        save(r.text, name: "\(baseName)_Palettes.asc", type: UTType(filenameExtension: "asc") ?? .plainText, imports: Self.importBoxes(selected.filter(choice.keeps)))
         if !r.warnings.isEmpty { setStatus("Saved with \(r.warnings.count) notes: " + r.warnings.prefix(2).joined(separator: " "), error: true) }
     }
 
-    func exportCSV(choice: ExportChoice = ExportChoice()) { save(EosExport.csv(selected.filter(choice.keeps), fixtureNames: names, value: consoleValue), name: "\(baseName)_palettes_summary.csv", type: .commaSeparatedText) }
-    func exportCommands(byType: Bool = true, choice: ExportChoice = ExportChoice()) { save(EosExport.commandScript(selected.filter(choice.keeps), channels: leaders, byType: byType, value: consoleValue), name: "\(baseName)_commands.txt", type: .plainText) }
+    func exportCSV(choice: ExportChoice = ExportChoice()) { save(EosExport.csv(selected.filter(choice.keeps), fixtureNames: names, value: consoleValue), name: "\(baseName)_Palettes_Summary.csv", type: .commaSeparatedText) }
+    func exportCommands(byType: Bool = true, choice: ExportChoice = ExportChoice()) { save(EosExport.commandScript(selected.filter(choice.keeps), channels: leaders, byType: byType, value: consoleValue), name: "\(baseName)_Console_Commands.txt", type: .plainText) }
 
-    func save(_ text: String, name: String, type: UTType) {
+    /// The boxes to tick in Eos's import window for palettes of these kinds.
+    static func importBoxes(_ palettes: [Palette]) -> [String] {
+        var out: [String] = []
+        if palettes.contains(where: { $0.type == .color }) { out.append("Color Palette") }
+        if palettes.contains(where: { $0.type == .beam }) { out.append("Beam Palette") }
+        return out
+    }
+
+    /// What to do in Eos so importing adds to the show instead of replacing it. `boxes` are the Eos import-window boxes this file needs.
+    static func importAdvice(_ boxes: [String]) -> String {
+        "In Eos: File, Import, USITT ASCII, As Library Fixtures. In the import window turn Merge Data? on and tick only " + (boxes.isEmpty ? "what the file holds" : boxes.joined(separator: ", ")) + "."
+    }
+
+    func save(_ text: String, name: String, type: UTType, imports: [String] = []) {
         guard LicenseManager.shared.isLicensed || !LicenseManager.enabled else { needLicence(); return }
         Dialog.save(name: name, types: [type]) { [self] url in
             do {
                 try text.write(to: url, atomically: true, encoding: .utf8)
                 setStatus("Saved \(url.lastPathComponent)")
+                exportReceipt = ExportReceipt(url: url, counts: ExportReceipt.count(text), boxes: imports, isASCII: url.pathExtension.lowercased() == "asc")
             } catch { setStatus(error.localizedDescription, error: true) }
         }
     }
@@ -626,9 +682,36 @@ final class AppModel: ObservableObject {
 extension AppModel {
     private static let noise: Set<String> = ["led", "fixture", "professional", "martin", "etc", "the"]
     private static func tokens(_ s: String) -> Set<String> {
-        var t = s.lowercased().replacingOccurrences(of: "series[ _]*(\\d)", with: "s$1", options: .regularExpression)
-        t = t.replacingOccurrences(of: "[^a-z0-9]+", with: " ", options: .regularExpression)
-        return Set(t.split(separator: " ").map(String.init).filter { !noise.contains($0) && $0.range(of: "^\\d+deg$", options: .regularExpression) == nil })
+        var parts: [String] = [], cur = ""
+        for u in s.lowercased().unicodeScalars {
+            if (u >= "a" && u <= "z") || (u >= "0" && u <= "9") { cur.unicodeScalars.append(u) }
+            else if !cur.isEmpty { parts.append(cur); cur = "" }
+        }
+        if !cur.isEmpty { parts.append(cur) }
+        var out = Set<String>(), k = 0
+        while k < parts.count {
+            var t = parts[k]
+            if t == "series", k + 1 < parts.count, let f = parts[k + 1].first, f.isNumber { t = "s" + parts[k + 1]; k += 1 }
+            k += 1
+            if noise.contains(t) { continue }
+            if t.hasSuffix("deg"), t.count > 3, t.dropLast(3).allSatisfy(\.isNumber) { continue }
+            out.insert(t)
+        }
+        return out
+    }
+
+    /// Every library entry's name tokens, and which entries share each token: built once so matching a fixture doesn't read all 88,000 names.
+    private func libraryTokens() -> (sets: [Set<String>], inverted: [String: [Int]]) {
+        if let t = tokenIndex { return t }
+        var sets: [Set<String>] = [], inv: [String: [Int]] = [:]
+        sets.reserveCapacity(fixtureIndex.count)
+        for (i, e) in fixtureIndex.enumerated() {
+            let t = Self.tokens(e.model + " " + e.mode)
+            sets.append(t)
+            for w in t { inv[w, default: []].append(i) }
+        }
+        tokenIndex = (sets, inv)
+        return (sets, inv)
     }
 
     /// Library personalities that look like this GDTF fixture and mode, best first.
@@ -637,7 +720,7 @@ extension AppModel {
         let f = loaded[i]
         let key = names[i] + "|" + f.modeName
         if let hit = candCache[key] { return hit }
-        let result = computeCandidates(i)
+        let t0 = Date(); let result = computeCandidates(i); Perf.log.notice("candidates \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
         candCache[key] = result
         return result
     }
@@ -645,12 +728,17 @@ extension AppModel {
     private func computeCandidates(_ i: Int) -> [LibEntry] {
         let f = loaded[i]
         let want = Self.tokens(names[i] + " " + f.modeName)
-        func score(_ e: LibEntry) -> Double {
-            let have = Self.tokens(e.model + " " + e.mode)
+        let idx = libraryTokens()
+        var seen = Set<Int>()
+        for w in want { for j in idx.inverted[w] ?? [] { seen.insert(j) } }
+        var scored: [(LibEntry, Double)] = []
+        for j in seen {
+            let have = idx.sets[j]
             let inter = Double(want.intersection(have).count), uni = Double(want.union(have).count)
-            return uni == 0 ? 0 : inter / uni
+            let sc = uni == 0 ? 0 : inter / uni
+            if sc >= 0.5 { scored.append((fixtureIndex[j], sc)) }
         }
-        return fixtureIndex.map { ($0, score($0)) }.filter { $0.1 >= 0.5 }.sorted { $0.1 > $1.1 }.prefix(40).map(\.0)
+        return scored.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.id < $1.0.id }.prefix(40).map(\.0)
     }
 
     /// The chosen library personality, or the best match when nothing was chosen by hand.
@@ -729,17 +817,17 @@ extension AppModel {
     func exportReferences(_ cat: String, rig: RigCheckModel) {
         let record: String, title: String, file: String
         switch cat {
-        case "preset": (record, title, file) = ("Preset", "presets", "presets")
-        case "focus": (record, title, file) = ("FocusPalette", "focus palettes", "focus_palettes")
-        case "intensity": (record, title, file) = ("IntensPalette", "intensity palettes", "intensity_palettes")
-        case "colour": (record, title, file) = ("ColorPalette", "color palettes", "color_palettes")
-        default: (record, title, file) = ("BeamPalette", "beam palettes", "beam_palettes")
+        case "preset": (record, title, file) = ("Preset", "presets", "Presets")
+        case "focus": (record, title, file) = ("FocusPalette", "focus palettes", "Focus_Palettes")
+        case "intensity": (record, title, file) = ("IntensPalette", "intensity palettes", "Intensity_Palettes")
+        case "colour": (record, title, file) = ("ColorPalette", "color palettes", "Color_Palettes")
+        default: (record, title, file) = ("BeamPalette", "beam palettes", "Beam_Palettes")
         }
         let cards = rig.presets.filter { $0.cat == cat }.sorted { $0.number < $1.number }
         guard !cards.isEmpty else { setStatus("There are no \(title) to export.", error: true); return }
         var out = ["Ident 3:0", "Manufacturer ETC", "Console Eos", "$$Format 3.20", "$$Title Genius Palette Pro \(title)", " "]
         for c in cards { out += ["$\(record) \(c.number)", "   Text \(c.label)", " "] }
-        save(out.joined(separator: "\n") + "\n", name: "\(baseName)_\(file).asc", type: UTType(filenameExtension: "asc") ?? .plainText)
+        save(out.joined(separator: "\n") + "\n", name: "\(baseName)_\(file).asc", type: UTType(filenameExtension: "asc") ?? .plainText, imports: [{ switch cat { case "preset": return "Presets"; case "focus": return "Focus Palette"; case "intensity": return "Intensity Palette"; case "colour": return "Color Palette"; default: return "Beam Palette" } }()])
     }
 
     /// Just the Rig Check cue lists, for importing into a show that already has the fixtures and palettes.
@@ -747,7 +835,7 @@ extension AppModel {
         guard let out = rig.export(self) else {
             setStatus("There are no Rig Check cues to export. Enter channels for a fixture type that has cues.", error: true); return
         }
-        save(out.text, name: "\(baseName)_rig_check.asc", type: UTType(filenameExtension: "asc") ?? .plainText)
+        save(out.text, name: "\(baseName)_Rig_Check.asc", type: UTType(filenameExtension: "asc") ?? .plainText, imports: ["Cues"])
         if !out.warnings.isEmpty { setStatus("Saved with \(out.warnings.count) notes: " + out.warnings.prefix(2).joined(separator: " "), error: true) }
     }
 
@@ -765,7 +853,7 @@ extension AppModel {
         }
         let synthetic = EosASCII.parse((blocks + patches).joined(separator: "\n"))
         let pers = ids.compactMap { synthetic.personality($0) }
-        guard pers.count == loaded.count else { setStatus("Couldn't build the personalities.", error: true); return }
+        guard pers.count == loaded.count else { setStatus("Couldn't build the Eos personalities. Check the Eos fixture library is loaded in Settings.", error: true); return }
         let types = EosASCIIExport.types(loaded: loaded, names: names, personalities: pers.map { Optional($0) }, show: synthetic)
         // No "Clear All": importing adds to the show instead of wiping what is already there.
         let rigPatches = rig?.patchLines(self, persIDs: ids) ?? []
@@ -773,9 +861,10 @@ extension AppModel {
                                    preamble: (choice.personalities ? blocks + patches : []) + rigPatches)
         var text = r.text
         var rigNotes: [String] = []
-        if let rig, let cues = rig.export(self, header: false) { text += "\n" + cues.text; rigNotes = cues.warnings }
+        var withCues = false
+        if let rig, let cues = rig.export(self, header: false) { text += "\n" + cues.text; rigNotes = cues.warnings; withCues = true }
         if !macros.isEmpty { text += "\n" + MacroLibrary.records(macros).joined(separator: "\n") + "\n" }
-        save(text, name: "\(baseName)_\(rig == nil && macros.isEmpty ? "new_show" : "complete_show").asc", type: UTType(filenameExtension: "asc") ?? .plainText)
+        save(text, name: "\(baseName)_\((["Fixtures"].filter { _ in choice.personalities } + ["Palettes"] + (rig == nil ? [] : ["Rig_Check"]) + (macros.isEmpty ? [] : ["Macros"])).joined(separator: "_")).asc", type: UTType(filenameExtension: "asc") ?? .plainText, imports: (choice.personalities ? ["Fixtures", "Patch"] : (rigPatches.isEmpty ? [] : ["Patch"])) + Self.importBoxes(selected.filter(choice.keeps)) + (withCues ? ["Cues"] : []) + (macros.isEmpty ? [] : ["Macros"]))
         var notes = r.warnings + rigNotes
         for i in loaded.indices { if let rep = EosCompat.check(fixture: loaded[i].fixture, mode: loaded[i].modeName, against: pers[i]) as CompatReport?, !rep.safe { notes.append("\(names[i]): GDTF and Eos personality differ") } }
         if !notes.isEmpty { setStatus("Saved with \(notes.count) notes: " + notes.prefix(2).joined(separator: " "), error: true) }
@@ -812,3 +901,25 @@ extension AppModel {
 
 
 final class SaveState: ObservableObject { @Published var unsaved = false }
+
+enum Perf { static let log = Logger(subsystem: "gp.perf", category: "ui") }
+
+
+/// What an export wrote, shown once it is saved.
+struct ExportReceipt: Identifiable {
+    let id = UUID()
+    let url: URL
+    let counts: [(label: String, n: Int)]
+    let boxes: [String]
+    let isASCII: Bool
+
+    static func count(_ text: String) -> [(label: String, n: Int)] {
+        let kinds: [(String, String)] = [("$Patch ", "Fixtures"), ("$ColorPalette ", "Color Palettes"), ("$BeamPalette ", "Beam Palettes"), ("$FocusPalette ", "Focus Palettes"),
+                                         ("$IntensPalette ", "Intensity Palettes"), ("$Preset ", "Presets"), ("$Cue ", "Cues"), ("$Macro ", "Macros"), ("$Group ", "Groups")]
+        var n: [String: Int] = [:]
+        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
+            for (prefix, label) in kinds where line.hasPrefix(prefix) { n[label, default: 0] += 1 }
+        }
+        return kinds.compactMap { k in n[k.1].map { (k.1, $0) } }
+    }
+}

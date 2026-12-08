@@ -111,17 +111,16 @@ struct AutoRigCheckWizard: View {
     @EnvironmentObject var m: AppModel
     @EnvironmentObject var rig: RigCheckModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openWindow) private var openWindow
     let id: String
     let index: Int
 
     @State private var cands: [AutoCand] = []
     @State private var size = 1
     @State private var at = 0                         // position among the shown steps
-    @State private var times: [Double] = AutoRig.defaults.map(\.time)
-    @State private var hangs: [Double] = AutoRig.defaults.map(\.hang)
+    @State private var times: [Double] = (RigDefaults.saved ?? RigDefaults()).times
+    @State private var hangs: [Double] = (RigDefaults.saved ?? RigDefaults()).hangs
     @State private var linkMode: LinkMode = .hang
-    @State private var openList = true
+    @State private var addToEnd = false
     @State private var confirm = false
 
     private var shown: [Int] { (0..<4).filter { p in cands.contains { $0.page == p } } }
@@ -148,15 +147,15 @@ struct AutoRigCheckWizard: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider().overlay(Theme.hairline)
             HStack {
-                Text("\(ticked) Cue\(ticked == 1 ? "" : "s") Ticked").foregroundStyle(Theme.inkDim)
+                Text("\(ticked) Cues Ticked").foregroundStyle(Theme.inkDim)
                 Spacer()
-                HStack(spacing: 12) {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).frame(width: 150)
-                    if at > 0 { Button("Back") { at -= 1 }.frame(width: 150) }
-                    if !onReview && !shown.isEmpty { Button("Next") { at += 1 }.buttonStyle(EosKeyPrimary()).keyboardShortcut(.defaultAction).frame(width: 150) }
+                HStack(spacing: 8) {
+                    Button { dismiss() } label: { Text("Cancel").frame(width: 120, height: 24) }.keyboardShortcut(.cancelAction)
+                    if at > 0 { Button { at -= 1 } label: { Text("Back").frame(width: 120, height: 24) } }
+                    if !onReview && !shown.isEmpty { Button { at += 1 } label: { Text("Next").frame(width: 120, height: 20) }.buttonStyle(EosKeyPrimary()).frame(width: 120).keyboardShortcut(.defaultAction) }
                     if onReview && ticked > 0 {
-                        Button("Build Rig Check") { if existing > 0 { confirm = true } else { build() } }
-                            .buttonStyle(EosKeyPrimary()).keyboardShortcut(.defaultAction).frame(width: 150)
+                        Button { if existing > 0 && !addToEnd { confirm = true } else { build() } } label: { Text("Build Rig Check").frame(width: 120, height: 20) }
+                            .buttonStyle(EosKeyPrimary()).frame(width: 120).keyboardShortcut(.defaultAction).disabled(!hasChannels)
                     }
                 }
             }.padding(.horizontal, 24).padding(.vertical, 16)
@@ -168,9 +167,9 @@ struct AutoRigCheckWizard: View {
             linkMode = rig.types[id]?.linkMode ?? .hang
         }
         .confirmationDialog("Replace the existing cue list?", isPresented: $confirm) {
-            Button("Replace \(existing) Cue\(existing == 1 ? "" : "s")", role: .destructive) { build() }
+            Button("Replace \(existing) Cues", role: .destructive) { build() }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("The \(existing) cue\(existing == 1 ? "" : "s") already in this list will be replaced.") }
+        } message: { Text("The \(existing) cues already in this list will be replaced.") }
     }
 
     private var empty: some View {
@@ -201,7 +200,7 @@ struct AutoRigCheckWizard: View {
                         let all = idx.allSatisfy { cands[$0].on }
                         VStack(alignment: .leading, spacing: 12) {
                             HStack {
-                                Text(g).font(.system(size: 14, weight: .semibold))
+                                Text(g).font(.system(size: Theme.fTitle, weight: .semibold))
                                 Spacer()
                                 Text("\(idx.filter { cands[$0].on }.count) of \(idx.count)").foregroundStyle(Theme.inkDim)
                                 Button(all ? "Untick Group" : "Tick Group") { for i in idx { cands[i].on = !all } }.frame(width: 110)
@@ -223,8 +222,8 @@ struct AutoRigCheckWizard: View {
         let name = cands[i].step.label.components(separatedBy: ": ").last ?? cands[i].step.label
         return Button { cands[i].on.toggle() } label: {
             HStack(spacing: 6) {
-                if on { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)) }
-                Text(name).font(.system(size: 12, weight: on ? .semibold : .regular))
+                if on { Image(systemName: "checkmark").font(.system(size: Theme.fCaption, weight: .bold)) }
+                Text(name).font(.system(size: Theme.fBody, weight: on ? .semibold : .regular))
             }
             .foregroundStyle(on ? Theme.onAccent : Theme.inkDim)
             .padding(.horizontal, 14).padding(.vertical, 8)
@@ -236,20 +235,34 @@ struct AutoRigCheckWizard: View {
 
     // MARK: review
 
+    private var channels: Binding<String> { Binding(get: { rig.types[id]?.channels ?? "" }, set: { rig.types[id]?.channels = $0 }) }
+    private var hasChannels: Bool { !(rig.types[id]?.channelList.isEmpty ?? true) }
+
     private var review: some View {
         VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Enter the Channel Numbers of the \(m.names[index]) Units to Rig Check").font(.system(size: Theme.fTitle, weight: .semibold))
+                HStack(spacing: 10) {
+                    TextField("1-50, 61", text: channels).textFieldStyle(.roundedBorder).frame(width: 260)
+                    if hasChannels { Label("Channels Entered", systemImage: "checkmark.circle.fill").foregroundStyle(Color.green) }
+                    else { Label("Required Before the Rig Check Can Be Exported", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.orange) }
+                }
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Theme.cr).fill(Theme.raised))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cr).stroke(hasChannels ? Color.clear : Color.orange, lineWidth: 1.5))
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(shown, id: \.self) { p in
                     let n = cands.filter { $0.page == p && $0.on }.count
-                    HStack { Text(AutoRig.pages[p]).font(.system(size: 14, weight: .semibold)).frame(width: 110, alignment: .leading)
-                             Text("\(n) Cue\(n == 1 ? "" : "s")").frame(width: 80, alignment: .leading)
+                    HStack { Text(AutoRig.pages[p]).font(.system(size: Theme.fTitle, weight: .semibold)).frame(width: 110, alignment: .leading)
+                             Text("\(n) Cues").frame(width: 80, alignment: .leading)
                              Text("\(secs(times[p]))s Time, \(secs(hangs[p]))s Hang").foregroundStyle(Theme.inkDim) }
                 }
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(RoundedRectangle(cornerRadius: Theme.cr).fill(Theme.raised))
             ForEach((0..<4).filter { !shown.contains($0) }, id: \.self) { p in
                 Text("\(AutoRig.pages[p]) Has Nothing to Test, So It Was Skipped").foregroundStyle(Theme.inkDim)
             }
-            ForEach(warnings, id: \.self) { w in Label(w, systemImage: "exclamationmark.triangle").foregroundStyle(Color.orange).font(.system(size: 12)) }
+            ForEach(warnings, id: \.self) { w in Label(w, systemImage: "exclamationmark.triangle").foregroundStyle(Color.orange).font(.system(size: Theme.fBody)) }
             Divider().overlay(Theme.hairline)
             HStack {
                 Text("Cue Link")
@@ -257,9 +270,19 @@ struct AutoRigCheckWizard: View {
                 Picker("", selection: $linkMode) { ForEach(LinkMode.allCases, id: \.self) { Text($0.title).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden().frame(width: 220)
             }
-            Toggle("Link Each List to the Next", isOn: $rig.linkLists)
-            Toggle("Open the Cue List When Built", isOn: $openList)
-            if existing > 0 { Text("The \(existing) cue\(existing == 1 ? "" : "s") already in this list will be replaced.").foregroundStyle(Theme.inkDim) }
+            Toggle("One Cue List for the Show", isOn: $rig.oneList)
+            if !rig.oneList { Toggle("Link Each List to the Next", isOn: $rig.linkLists) }
+            Toggle("Release At End", isOn: Binding(get: { rig.types[id]?.releases ?? false }, set: { rig.types[id]?.releases = $0 }))
+            if existing > 0 {
+                HStack {
+                    Text("Existing Cues")
+                    Spacer()
+                    Picker("", selection: $addToEnd) {
+                        Text("Replace \(existing)").tag(false); Text("Add to End").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden().frame(width: 260)
+                }
+                Text(addToEnd ? "The \(ticked) new cue\(ticked == 1 ? "" : "s") go after the \(existing) already in this list." : "The \(existing) cue\(existing == 1 ? "" : "s") already in this list are replaced by the \(ticked) new one\(ticked == 1 ? "" : "s").").foregroundStyle(Theme.inkDim)
+            }
             Spacer()
         }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -290,11 +313,10 @@ struct AutoRigCheckWizard: View {
                 steps.append(s)
             }
         }
-        rig.types[id]?.steps = steps
+        if addToEnd { rig.types[id]?.steps.append(contentsOf: steps) } else { rig.types[id]?.steps = steps }
         rig.types[id]?.linkMode = linkMode
         rig.types[id]?.startsFull = true
-        m.setStatus("Built \(steps.count) cues for \(m.names[index])")
+        m.setStatus("\(addToEnd ? "Added" : "Built") \(steps.count) cues for \(m.names[index])")
         dismiss()
-        if openList { openWindow(id: "cuelist") }
     }
 }

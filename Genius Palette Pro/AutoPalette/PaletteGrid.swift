@@ -185,7 +185,7 @@ struct PaletteGrid: View {
             if !clashes.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
-                        Label("\(clashes.count) palette number\(clashes.count == 1 ? " is" : "s are") used twice",
+                        Label("\(clashes.count) palette numbers are used twice",
                               systemImage: "exclamationmark.triangle.fill").font(.callout)
                         Spacer()
                         Button("Move Duplicates Apart") { m.separateDuplicates() }
@@ -193,8 +193,8 @@ struct PaletteGrid: View {
                     Flow(spacing: 6, lineSpacing: 6) {
                             ForEach(m.clashGroups, id: \.number) { g in
                                 Button { jump(to: g) } label: {
-                                    Text("\(g.type == .color ? "Color" : "Beam") \(g.number): " + g.palettes.map(\.label).joined(separator: " and "))
-                                        .font(.system(size: 11)).padding(.horizontal, 8).padding(.vertical, 3)
+                                    Text("\(g.type == .color ? String(localized: "Color") : "Beam") \(g.number): " + g.palettes.map(\.label).joined(separator: " and "))
+                                        .font(.system(size: Theme.fSmall)).padding(.horizontal, 8).padding(.vertical, 3)
                                         .background(Capsule().fill(Color.black.opacity(0.35)))
                                 }.buttonStyle(.plain)
                             }
@@ -289,7 +289,7 @@ struct PaletteGrid: View {
             RoundedRectangle(cornerRadius: Theme.cr).fill(p == nil ? (held == nil ? Theme.well : Theme.raised) : (type == .beam ? navy : slate))
             if p == nil, let held {
                 VStack(spacing: 0) {
-                    Text(held).font(.system(size: 9)).foregroundStyle(Theme.inkFaint).multilineTextAlignment(.center).lineLimit(3).padding(.horizontal, 3).padding(.top, 6)
+                    Text(held).font(.system(size: Theme.fMicro)).foregroundStyle(Theme.inkFaint).multilineTextAlignment(.center).lineLimit(3).padding(.horizontal, 3).padding(.top, 6)
                     Spacer(minLength: 0)
                 }
             }
@@ -297,12 +297,12 @@ struct PaletteGrid: View {
                 VStack(spacing: 0) {
                     if editing == c.number {
                         TextField("", text: $draft, onCommit: { commitRename(p) })
-                            .textFieldStyle(.plain).font(.system(size: 10)).multilineTextAlignment(.center)
+                            .textFieldStyle(.plain).font(.system(size: Theme.fCaption)).multilineTextAlignment(.center)
                             .padding(2).background(Color.black.opacity(0.6)).cornerRadius(2)
                             .padding(.horizontal, 2).padding(.top, 4)
                             .onExitKey { editing = nil }
                     } else {
-                        Text(p.label).font(.system(size: 10)).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.8)
+                        Text(p.label).font(.system(size: Theme.fCaption)).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.8)
                             .padding(.horizontal, 3).padding(.top, 6)
                     }
                     Spacer(minLength: 0)
@@ -315,12 +315,12 @@ struct PaletteGrid: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(2)
                 }
                 if c.palettes.count > 1 {
-                    Text("×\(c.palettes.count)").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                    Text("×\(c.palettes.count)").font(.system(size: Theme.fCaption, weight: .bold)).foregroundStyle(.white)
                         .padding(.horizontal, 3).background(Capsule().fill(Color.red))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(2)
                 }
             }
-            Text(c.number).font(.system(size: 10, weight: .semibold).monospacedDigit())
+            Text(c.number).font(.system(size: Theme.fCaption, weight: .semibold).monospacedDigit())
                 .foregroundStyle(p == nil ? Theme.inkDim : Theme.inkDim)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.horizontal, 4).padding(.bottom, 2)
         }
@@ -361,19 +361,19 @@ struct PaletteGrid: View {
                 sel = []; page = nil
             } label: {
                 VStack(spacing: 1) {
-                    Text(type == .color ? "Color" : "Beam").font(.system(size: 12, weight: .semibold))
-                    Text("Palettes").font(.system(size: 11))
-                    Text("\(ofType.count)").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text(type == .color ? String(localized: "Color") : "Beam").font(.system(size: Theme.fBody, weight: .semibold))
+                    Text("Palettes").font(.system(size: Theme.fSmall))
+                    Text("\(ofType.count)").font(.system(size: Theme.fCaption)).foregroundStyle(.secondary)
                 }.frame(width: 76, height: 54)
-            }.buttonStyle(.bordered)
+            }.buttonStyle(EosKey())
             Button { flexi.toggle() } label: {
-                Text("Flexi").font(.system(size: 12, weight: .semibold)).frame(width: 76, height: 28)
+                Text("Flexi").font(.system(size: Theme.fBody, weight: .semibold)).frame(width: 76, height: 28)
                     .foregroundStyle(flexi ? Color.black : Color.primary)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(flexi ? Theme.accent : Color.clear))
-            }.buttonStyle(.bordered)
+                    .background(RoundedRectangle(cornerRadius: Theme.crTiny).fill(flexi ? Theme.accent : Color.clear))
+            }.buttonStyle(EosKey())
             Button { jumping = true } label: {
-                Text("Jump To").font(.system(size: 12, weight: .semibold)).frame(width: 76, height: 28)
-            }.buttonStyle(.bordered)
+                Text("Jump To").font(.system(size: Theme.fBody, weight: .semibold)).frame(width: 76, height: 28)
+            }.buttonStyle(EosKey())
             .popover(isPresented: $jumping, arrowEdge: .leading) {
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("Number or Name", text: $jumpText, onCommit: { jumpTo(jumpText) }).textFieldStyle(.roundedBorder).frame(width: 190)
@@ -383,7 +383,7 @@ struct PaletteGrid: View {
             stepper(up: true)
             stepper(up: false)
             if !m.numberOverride.isEmpty {
-                Button("Reset") { m.numberOverride = [:]; sel = [] }.buttonStyle(.bordered)
+                Button("Reset") { m.numberOverride = [:]; sel = [] }.buttonStyle(EosKey())
             }
             Spacer()
         }.padding(10).frame(width: 98)
@@ -400,7 +400,7 @@ struct PaletteGrid: View {
         let target = up ? idx - 1 : idx + 1
         return Button { if pages.indices.contains(target) { goPage(pages[target]) } } label: {
             Image(systemName: up ? "chevron.up" : "chevron.down").font(.title3).frame(width: 76, height: 44)
-        }.buttonStyle(.bordered).disabled(!pages.indices.contains(target))
+        }.buttonStyle(EosKey()).disabled(!pages.indices.contains(target))
     }
 
     // MARK: bottom page tabs
@@ -411,7 +411,7 @@ struct PaletteGrid: View {
                     let n = ofType.filter { whole($0).map { $0 / pageSize == pg } ?? false }.count
                     Button { goPage(pg) } label: {
                         Text("\(pg * pageSize)–\(pg * pageSize + pageSize - 1)  ·  \(n)")
-                            .font(.system(size: 11, weight: pg == curPage ? .semibold : .regular))
+                            .font(.system(size: Theme.fSmall, weight: pg == curPage ? .semibold : .regular))
                             .foregroundStyle(pg == curPage ? Color.orange : Theme.inkDim)
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .background(RoundedRectangle(cornerRadius: Theme.cr).fill(pg == curPage ? Theme.raised : Theme.well))

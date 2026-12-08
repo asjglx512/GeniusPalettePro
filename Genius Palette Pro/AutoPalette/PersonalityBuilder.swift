@@ -134,6 +134,10 @@ extension PersonalityBuilder {
                         slot.name = name
                     }
                     if let band = s.band { name += " " + band.capitalized; slot.name = name }
+                    // "slot 0" is the wheel's first position again (open), reached from the other end of the range.
+                    if k > 0, s.label.lowercased().replacingOccurrences(of: "_", with: " ") == "slot 0", let first = slots.first {
+                        name = first.name + " 2"; slot = Slot(index: k + 1, name: name); slot.rgb = first.rgb ?? (first.name == "Open" ? [1, 1, 1] : nil); slot.x = first.x; slot.y = first.y; slot.media = first.media
+                    }
                     slots.append(slot)
                     sets.append(SlotSet(name: name, slotIndex: k + 1, dmxFrom: min(s.from, s.to), dmxTo: max(s.from, s.to)))
                 }

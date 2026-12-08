@@ -92,29 +92,46 @@ struct StartView: View {
             HStack {
                 Text(version).font(.callout).foregroundStyle(.secondary)
                 Spacer()
+                LanguageMenu()
             }.padding(.horizontal, 30).padding(.bottom, 24)
         }
         .frame(maxWidth: .infinity)
     }
 
     private var libraryCard: some View {
-        HStack(spacing: 12) {
-            Image(systemName: m.fixtureIndex.isEmpty ? "exclamationmark.circle" : "checkmark.circle")
-                .font(.system(size: 22)).foregroundStyle(m.fixtureIndex.isEmpty ? Color.orange : Color.green)
+        let empty = m.fixtureIndex.isEmpty
+        let incomplete = !empty && m.manufacturers.isEmpty
+        return HStack(spacing: 12) {
+            Image(systemName: (empty || incomplete) ? "exclamationmark.circle" : "checkmark.circle")
+                .font(.system(size: 22)).foregroundStyle((empty || incomplete) ? Color.orange : Color.green)
             VStack(alignment: .leading, spacing: 2) {
-                Text(m.fixtureIndex.isEmpty ? "Eos Library Not Loaded" : "Eos Library Loaded").font(.system(size: 16, weight: .semibold))
-                if !m.fixtureIndex.isEmpty, let b = libraryBuild { Text("Build \(b)").font(.callout).foregroundStyle(.secondary) }
+                Text(m.calBusy ? "Reading Eos Library…" : (empty ? "Eos Library Not Loaded" : (incomplete ? "Eos Library Incomplete" : "Eos Library Loaded"))).font(.system(size: 16, weight: .semibold))
+                if m.statusIsError, !m.calBusy, empty || incomplete {
+                    Text(m.status).font(.callout).foregroundStyle(.red).lineLimit(2)
+                } else if !empty, !incomplete, let b = libraryBuild { Text("Build \(b)").font(.callout).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 8)
-            if m.fixtureIndex.isEmpty {
+            if m.calBusy {
+                ProgressView().controlSize(.small)
+            } else if empty {
                 Button("Load Library") { pickingLibrary = true }.disabled(m.calBusy)
+            } else if incomplete {
+                Button("Reload Library") { pickingLibrary = true }.disabled(m.calBusy)
             } else {
                 Text("\(m.fixtureIndex.count) Fixtures").font(.callout).foregroundStyle(.secondary)
             }
         }
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            guard !m.calBusy, let p = providers.first else { return false }
+            _ = p.loadObject(ofClass: URL.self) { url, _ in
+                guard let url, url.pathExtension.lowercased() == "zip" else { return }
+                DispatchQueue.main.async { m.importCalibration(url: url) }
+            }
+            return true
+        }
         .padding(.horizontal, 16).padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.panel))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.hairline))
+        .background(RoundedRectangle(cornerRadius: Theme.crCard).fill(Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: Theme.crCard).stroke(Theme.hairline))
     }
 
     private var right: some View {
@@ -125,7 +142,7 @@ struct StartView: View {
             if !m.library.items.isEmpty {
                 Button { m.startOpen = false } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(m.customName.flatMap { $0.isEmpty ? nil : $0 } ?? "Current Show").font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        Text(m.customName.flatMap { $0.isEmpty ? nil : $0 } ?? "Current Show").font(.system(size: Theme.fTitle, weight: .semibold)).lineLimit(1)
                         Text("\(m.library.items.count) Fixtures").font(.caption).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.vertical, 10)
@@ -143,7 +160,7 @@ struct StartView: View {
                             if let url = RecentShows.resolve(r) {
                                 Button { m.openProject(url: url) } label: {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(r.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                                        Text(r.name).font(.system(size: Theme.fTitle, weight: .semibold)).lineLimit(1)
                                         Text(url.deletingLastPathComponent().path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
                                             .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                                     }
@@ -160,6 +177,11 @@ struct StartView: View {
             HStack(spacing: 12) {
                 Button { m.openProject() } label: { Text("Open").frame(maxWidth: .infinity) }
                 Button { m.requestNewShow() } label: { Label("New Show", systemImage: "plus").frame(maxWidth: .infinity) }
+                if !m.templates.isEmpty {
+                    Menu {
+                        ForEach(m.templates) { t in Button(t.name) { m.requestNewShow(from: t) } }
+                    } label: { Label("From Template", systemImage: "square.stack").frame(maxWidth: .infinity) }
+                }
             }
             .controlSize(.large).padding(16)
         }

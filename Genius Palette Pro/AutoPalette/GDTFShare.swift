@@ -52,20 +52,32 @@ struct ShareEntry: Decodable, Identifiable {
     }
 }
 
-/// Remembers the GDTF Share password in a private file inside the app's own sandbox container.
-/// The macOS Keychain asked for the login password after every new build, because each build is signed differently.
+/// Remembers the GDTF Share password in the Keychain. If the Keychain refuses (a build signed without a profile), it falls back to a private file
+/// inside the app's own sandbox container, and a password found there moves into the Keychain the next time it can.
 private enum Keychain {
+    private static let service = "com.geniuspalette.app.gdtfshare"
+    private static func query(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account,
+         kSecUseDataProtectionKeychain as String: true]
+    }
     private static var file: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("AutoPalette", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base.appendingPathComponent("gdtfshare.credential")
     }
     static func get(_ account: String) -> String? {
+        var q = query(account); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data, let s = String(data: d, encoding: .utf8), !s.isEmpty { return s }
         guard let d = try? Data(contentsOf: file), let s = String(data: d, encoding: .utf8), !s.isEmpty else { return nil }
+        set(s, account)   // an older build kept it in the file: move it into the Keychain if that works
         return s
     }
     static func set(_ value: String, _ account: String) {
+        SecItemDelete(query(account) as CFDictionary)
         guard !value.isEmpty else { try? FileManager.default.removeItem(at: file); return }
+        var q = query(account); q[kSecValueData as String] = Data(value.utf8)
+        if SecItemAdd(q as CFDictionary, nil) == errSecSuccess { try? FileManager.default.removeItem(at: file); return }
         try? Data(value.utf8).write(to: file, options: [.atomic, .completeFileProtection])
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
@@ -288,7 +300,7 @@ struct GDTFShareView: View {
                                     }.padding(.leading, 36).frame(height: 28)
                                 } else {
                                     HStack(spacing: 6) {
-                                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                                        Image(systemName: "chevron.right").font(.system(size: Theme.fCaption, weight: .semibold)).foregroundStyle(.secondary)
                                             .rotationEffect(.degrees(open.contains(r.maker) || !search.isEmpty ? 90 : 0)).frame(width: 14)
                                             .contentShape(Rectangle()).onTapGesture { toggleOpen(r.maker) }
                                         Toggle(isOn: Binding(get: { c.chosen.contains(r.maker) }, set: { if $0 { c.chosen.insert(r.maker) } else { c.chosen.remove(r.maker) } })) {
@@ -379,8 +391,8 @@ struct GDTFLoginCard: View {
         }
         .padding(18)
         .frame(maxWidth: 480)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.hairline))
+        .background(RoundedRectangle(cornerRadius: Theme.cr).fill(Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cr).stroke(Theme.hairline))
         .frame(maxWidth: .infinity)
     }
 }
@@ -391,6 +403,6 @@ struct GDTFLogo: View {
     var height: CGFloat
     var body: some View {
         Image("GDTFLogo").resizable().scaledToFit().frame(height: height)
-            .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Color.white))
+            .padding(8).background(RoundedRectangle(cornerRadius: Theme.crSmall).fill(Color.white))
     }
 }

@@ -41,7 +41,7 @@ struct PersonalityWizard: View {
                     .help("Revert")
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Use This Personality") { save() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+                Button("Use This Personality") { save() }.keyboardShortcut(.defaultAction).buttonStyle(EosKeyPrimary())
             }.padding(16)
         }
         .frame(minWidth: 760, minHeight: 560)
@@ -88,7 +88,7 @@ private struct ChannelRow: View {
                     dbl("min", Binding(get: { chan.slots[i].lo }, set: { chan.slots[i].lo = $0 }))
                     dbl("max", Binding(get: { chan.slots[i].hi }, set: { chan.slots[i].hi = $0 }))
                     TextField("label", text: Binding(get: { chan.slots[i].label }, set: { chan.slots[i].label = $0 })).textFieldStyle(.roundedBorder)
-                    Button { chan.slots.remove(at: i) } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
+                    Button { chan.slots.remove(at: i) } label: { Image(systemName: "minus.circle").accessibilityLabel("Remove Slot") }.buttonStyle(.borderless)
                 }
             }
             Button { chan.slots.append(.init(from: 0, to: chan.offsets.count > 1 ? 65535 : 255, home: 0, lo: 0, hi: 100, label: "%")) } label: {
@@ -102,17 +102,17 @@ private struct ChannelRow: View {
                     if !PersonalityBuilder.catalogue.contains(where: { $0.id == chan.param }) { Text("Parameter \(chan.param)").tag(chan.param) }
                 }.labelsHidden().frame(width: 230)
                 num("home", $chan.home).frame(width: 90)
-                Text("\(chan.slots.count) slot\(chan.slots.count == 1 ? "" : "s")").font(.caption).foregroundStyle(.secondary)
+                Text("\(chan.slots.count) slots").font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button(role: .destructive) { remove() } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
+                Button(role: .destructive) { remove() } label: { Image(systemName: "trash").accessibilityLabel("Remove Channel") }.buttonStyle(.borderless)
             }
         }
     }
 
-    private func num(_ title: String, _ b: Binding<Int>) -> some View {
+    private func num(_ title: LocalizedStringKey, _ b: Binding<Int>) -> some View {
         TextField(title, value: b, format: .number.grouping(.never)).textFieldStyle(.roundedBorder).frame(width: 64).help(title)
     }
-    private func dbl(_ title: String, _ b: Binding<Double>) -> some View {
+    private func dbl(_ title: LocalizedStringKey, _ b: Binding<Double>) -> some View {
         TextField(title, value: b, format: .number).textFieldStyle(.roundedBorder).frame(width: 70).help(title)
     }
 }

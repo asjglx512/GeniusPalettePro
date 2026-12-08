@@ -79,7 +79,7 @@ struct GDTFLibraryPicker: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Search", text: $search).textFieldStyle(.plain)
             }
-            .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Theme.wash(0.07))).padding(12)
+            .padding(8).background(RoundedRectangle(cornerRadius: Theme.crSmall).fill(Theme.wash(0.07))).padding(12)
             Divider().overlay(Theme.hairline)
             if store.items.isEmpty {
                 Text("No Downloaded Fixtures").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)

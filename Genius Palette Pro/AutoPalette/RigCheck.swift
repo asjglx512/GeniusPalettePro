@@ -48,6 +48,8 @@ struct RigType: Identifiable, Codable {
     }
     var fullStart: Bool? = nil  // nil means on: cue 1 brings the lights to full
     var startsFull: Bool { get { fullStart ?? true } set { fullStart = newValue } }
+    var releaseAtEnd: Bool? = nil  // nil means off: a last cue releases everything the list set
+    var releases: Bool { get { releaseAtEnd ?? false } set { releaseAtEnd = newValue ? true : nil } }
     var steps: [RigStep] = []
 
     var channelList: [Int] {
@@ -90,9 +92,13 @@ final class RigCheckModel: ObservableObject {
     @Published var types: [String: RigType] = [:] { didSet { persist() } }
     @Published var presets: [RigPreset] = [] { didSet { persist() } }
     @Published var selected: String?
+    /// The fixture highlighted in the sidebar while Rig Check is open; nil means the whole show, whatever type tab is showing.
+    @Published var sidebarPick: String?
     /// Palette tiles picked (command-click or shift-click) to drag into the cue grid together.
     @Published var pick: Set<String> = []
     var pickAnchor: String?
+    /// One cue list for the whole show instead of a list per fixture type: each type's cues follow the last one's.
+    @Published var oneList = UserDefaults.standard.object(forKey: "rigcheck.one") as? Bool ?? false { didSet { UserDefaults.standard.set(oneList, forKey: "rigcheck.one") } }
     @Published var linkLists = UserDefaults.standard.object(forKey: "rigcheck.link") as? Bool ?? true { didSet { UserDefaults.standard.set(linkLists, forKey: "rigcheck.link") } }
 
     init() {
@@ -218,10 +224,20 @@ final class RigCheckModel: ObservableObject {
         return (new.map(\.id), note)
     }
 
+    /// Puts a template's Rig Check defaults on every list already made, and on every list made from now on.
+    func apply(defaults d: RigDefaults) {
+        oneList = d.oneList; linkLists = d.linkLists
+        for k in types.keys {
+            types[k]?.startsFull = d.startsFull; types[k]?.releases = d.releases
+            types[k]?.linkMode = LinkMode(rawValue: d.link) ?? .hang
+        }
+    }
+
     func ensure(_ id: String, index: Int, in m: AppModel) {
         if types[id] == nil {
             var t = RigType(id: id)
             t.list = 101 + types.count
+            if let d = RigDefaults.saved { t.startsFull = d.startsFull; t.releases = d.releases; t.linkMode = LinkMode(rawValue: d.link) ?? .hang }
             types[id] = t
         }
     }
@@ -245,6 +261,26 @@ final class RigCheckModel: ObservableObject {
         return out
     }
 
+    /// How many cues a type exports: its ticked cues plus Lights Full, Out and Release when those are on.
+    func cueCount(_ t: RigType) -> Int {
+        let n = t.steps.filter(\.enabled).count
+        return n == 0 ? 0 : n + (t.startsFull ? 2 : 0) + (t.releases ? 1 : 0)
+    }
+
+    /// The list and first cue a type really exports with. With one list for the show, later types carry on after earlier ones.
+    func place(_ id: String, loaded: [LoadedFixture]) -> (list: Int, first: Int) {
+        guard let t = types[id] else { return (101, 1) }
+        guard oneList else { return (t.list, t.firstCue) }
+        var head: RigType?, next = 0
+        for f in loaded {
+            guard let u = types[f.id], !u.channelList.isEmpty, cueCount(u) > 0 else { continue }
+            if head == nil { head = u; next = u.firstCue }
+            if f.id == id { return (head!.list, next) }
+            next += cueCount(u)
+        }
+        return (head?.list ?? t.list, head == nil ? t.firstCue : next)
+    }
+
     var hasCues: Bool { types.values.contains { !$0.channelList.isEmpty && $0.steps.contains(where: \.enabled) } }
 
     func export(_ m: AppModel, header: Bool = true) -> Out? {
@@ -254,8 +290,9 @@ final class RigCheckModel: ObservableObject {
         var ends: [(at: Int, cue: Int, list: Int, name: String)] = []   // where each exported list ends
         var starts: [(list: Int, first: Int, name: String)] = []
         let pals = Dictionary(m.selected.map { ($0.slot, $0) }, uniquingKeysWith: { a, _ in a })
+        var shared: (list: Int, next: Int)?   // with one list, where the next type's cues carry on
         for (i, f) in m.loaded.enumerated() {
-            guard let t = types[f.id] else { continue }
+            guard var t = types[f.id] else { continue }
             let chans = t.channelList
             let name = m.names[i]
             if chans.isEmpty { warnings.append("\(name): no channels entered, so it was left out."); continue }
@@ -263,7 +300,9 @@ final class RigCheckModel: ObservableObject {
             let has = Set(pers.channels.map(\.param))
             let wide = (pers.channels.first { $0.param == 1 }?.bytes ?? 1) >= 2   // 16-bit intensity takes four hex digits
             let posParams = [2, 3, 78, 79, 73, 76, 200, 219].filter { has.contains($0) }
-            lines += ["$CueList \(t.list)", "   Text Rig Check - \(name)", " "]
+            let joins = oneList && shared != nil
+            if let sh = shared, oneList { t.list = sh.list; t.firstCue = sh.next }
+            if !joins { lines += ["$CueList \(t.list)", "   Text \(oneList ? "Rig Check" : "Rig Check - \(name)")", " "] }
             var cue = t.firstCue, first = true
             let listStart = lines.count
             for s in t.steps where s.enabled {
@@ -333,12 +372,28 @@ final class RigCheckModel: ObservableObject {
                 lines += [row, " "]
                 cue += 1
                 }
+                if t.releases {
+                    let params = ([1, 1719, 9, 10, 11, 12, 13, 14, 48, 51, 52, 53, 199, 61, 59, 73, 76, 78, 79, 200, 201, 206, 219, 221] + posParams).filter { has.contains($0) }
+                    lines += ["Cue \(cue) \(t.list)", "   Text Release", "   Up 0", "   $$TimeUp 0 0 0 1", "   Down 0", "   $$TimeDown 0 0 0 1"]
+                    for c in chans {
+                        var row = "   $$Param  \(c)"
+                        for p in Array(NSOrderedSet(array: params)) as! [Int] {
+                            let tok = "\(p)@r0"
+                            if row.count + tok.count > 72 { lines.append(row + " "); row = "   $$Param  \(c)" }
+                            row += " " + tok
+                        }
+                        lines.append(row + " ")
+                    }
+                    lines.append(" ")
+                    cue += 1
+                }
                 ends.append((lines.count, cue, t.list, name)); starts.append((t.list, t.firstCue, name))
-            } else { lines.removeSubrange(listStart - 3..<listStart) }
+                if oneList { shared = (t.list, cue) }
+            } else if !joins { lines.removeSubrange(listStart - 3..<listStart) }
         }
         guard any else { return nil }
         // Hand over to the next fixture type: an empty cue at the end of each list that links to the first cue of the next list.
-        if linkLists {
+        if linkLists && !oneList {
             for k in stride(from: ends.count - 2, through: 0, by: -1) {
                 let e = ends[k], next = starts[k + 1]
                 lines.insert(contentsOf: ["Cue \(e.cue) \(e.list)", "   Text NEXT: \(next.name)", "   Up 0", "   $$TimeUp 0 0 0 1", "   Down 0", "   $$TimeDown 0 0 0 1",
@@ -365,6 +420,7 @@ struct RigCheckView: View {
     @State private var allFollow = 2.0
     @State private var showAuto = false
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.undoManager) private var undo
 
     private let slate = Theme.tone(0.165, 0.176, 0.22)
     private let navy = Theme.tone(0.05, 0.10, 0.42)
@@ -435,7 +491,7 @@ struct RigCheckView: View {
 
     private func sync() {
         for (i, f) in m.loaded.enumerated() { rig.ensure(f.id, index: i, in: m) }
-        if rig.selected == nil || !m.loaded.contains(where: { $0.id == rig.selected }) { rig.selected = m.loaded.first?.id }
+        if let sel = rig.selected, !m.loaded.contains(where: { $0.id == sel }) { rig.selected = nil }
     }
 
     private var typeTabs: some View {
@@ -447,13 +503,13 @@ struct RigCheckView: View {
                         Button { rig.selected = f.id } label: {
                             HStack(spacing: 6) {
                                 Text(m.names[i]).lineLimit(1).fixedSize()
-                                if n > 0 { Text("\(n)").font(.system(size: 10, weight: .bold)).padding(.horizontal, 5).padding(.vertical, 1)
+                                if n > 0 { Text("\(n)").font(.system(size: Theme.fCaption, weight: .bold)).padding(.horizontal, 5).padding(.vertical, 1)
                                     .background(Capsule().fill(on ? Theme.accent.opacity(0.25) : Theme.wash(0.12))) }
                                 if n > 0, rig.types[f.id]?.channelList.isEmpty ?? false {
                                     Circle().fill(Color.orange).frame(width: 7, height: 7).help("No channels entered yet. This list is left out of the export until you add them.")
                                 }
                             }
-                            .font(.system(size: 12, weight: on ? .semibold : .regular))
+                            .font(.system(size: Theme.fBody, weight: on ? .semibold : .regular))
                             .foregroundStyle(on ? Theme.accent : Theme.inkDim)
                             .padding(.horizontal, 14).frame(height: 30)
                             .background(RoundedRectangle(cornerRadius: Theme.cr).fill(on ? Theme.raised : Theme.well))
@@ -462,11 +518,18 @@ struct RigCheckView: View {
                     }
             }.frame(maxWidth: .infinity, alignment: .leading)
             if let id = rig.selected, index != nil {
-                HStack(spacing: 6) {
-                    Text("Channels").foregroundStyle(Theme.inkDim).font(.system(size: 12))
-                    TextField("1-50, 61", text: Binding(get: { rig.types[id]?.channels ?? "" }, set: { rig.types[id]?.channels = $0 }))
-                        .textFieldStyle(.roundedBorder).frame(width: 150)
-                }.frame(height: 30)
+                HStack(spacing: 14) {
+                    if let i = index {
+                        HStack(spacing: 6) {
+                            Text("By Type").foregroundStyle(Theme.inkDim)
+                            Text(String(m.loaded[i].leader)).foregroundStyle(Theme.ink)
+                        }
+                    }
+                    HStack(spacing: 6) {
+                        Text("Channels").foregroundStyle(Theme.inkDim)
+                        Text((rig.types[id]?.channels ?? "").isEmpty ? "None" : rig.types[id]!.channels).foregroundStyle(Theme.ink).lineLimit(1)
+                    }
+                }.font(.system(size: Theme.fBody)).frame(height: 30)
                 Button { openWindow(id: "cuelist") } label: { Label("Cue List Window", systemImage: "list.number").padding(.horizontal, 4) }
                     .buttonStyle(EosKey()).fixedSize().frame(height: 30)
                 Button { showAuto = true } label: { Label("Auto Rig Check", systemImage: "wand.and.stars").padding(.horizontal, 6) }
@@ -530,11 +593,11 @@ struct RigCheckView: View {
                 VStack(spacing: 0) {
                     if editing == step.id {
                         TextField("", text: $draft, onCommit: { commit(step.id) })
-                            .textFieldStyle(.plain).font(.system(size: 10)).multilineTextAlignment(.center)
+                            .textFieldStyle(.plain).font(.system(size: Theme.fCaption)).multilineTextAlignment(.center)
                             .padding(2).background(Color.black.opacity(0.6)).cornerRadius(2).padding(.horizontal, 2).padding(.top, 4)
                             .onExitKey { editing = nil }
                     } else {
-                        Text(step.label).font(.system(size: 10)).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.8)
+                        Text(step.label).font(.system(size: Theme.fCaption)).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.8)
                             .padding(.horizontal, 3).padding(.top, 6)
                     }
                     Spacer(minLength: 0)
@@ -547,12 +610,12 @@ struct RigCheckView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(2)
                 }
                 if step.follow > 0 {
-                    Text("\(t.fromCompletion ? "H" : "F")\(secs(step.follow))").font(.system(size: 9, weight: .bold)).padding(.horizontal, 3)
+                    Text("\(t.fromCompletion ? "H" : "F")\(secs(step.follow))").font(.system(size: Theme.fMicro, weight: .bold)).padding(.horizontal, 3)
                         .background(Capsule().fill(Theme.accent)).foregroundStyle(.black)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(2)
                 }
             }
-            Text(secsLabel(t.firstCue + k)).font(.system(size: 10, weight: .semibold).monospacedDigit())
+            Text(secsLabel(t.firstCue + k)).font(.system(size: Theme.fCaption, weight: .semibold).monospacedDigit())
                 .foregroundStyle(step == nil ? Theme.inkDim : Theme.inkDim)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.horizontal, 4).padding(.bottom, 2)
         }
@@ -604,6 +667,7 @@ struct RigCheckView: View {
     }
 
     private func removeSelected(_ id: String) {
+        undo?.remember(sel.count > 1 ? "Remove Cues" : "Remove Cue", on: rig, was: rig.types[id]?.steps ?? [], now: { rig.types[id]?.steps ?? [] }, apply: { rig.types[id]?.steps = $0 })
         rig.types[id]?.steps.removeAll { sel.contains($0.id) }
         sel = []; anchor = nil
     }

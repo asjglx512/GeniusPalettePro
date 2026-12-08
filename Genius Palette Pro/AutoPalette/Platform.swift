@@ -351,14 +351,28 @@ extension View {
         #if canImport(AppKit)
         self
         #else
-        self.overlay(alignment: .topLeading) {
-            Button { openAppSettings() } label: {
-                Image(systemName: "gearshape").font(.system(size: 18, weight: .regular))
-                    .frame(width: 40, height: 40).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).foregroundStyle(Theme.inkDim)
-            .padding(.leading, 10).padding(.top, 4)
-        }
+        self.toolbar { CogToolbar() }
         #endif
     }
 }
+
+#if !canImport(AppKit)
+struct CogToolbar: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) { CogButton() }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) { CogButton() }
+        }
+    }
+}
+struct CogButton: View {
+    var body: some View {
+        Button { openAppSettings() } label: {
+            Image(systemName: "gearshape").font(.system(size: 19, weight: .medium)).frame(width: 36, height: 36)
+        }
+        .buttonStyle(.plain).foregroundStyle(Theme.ink)
+    }
+}
+#endif

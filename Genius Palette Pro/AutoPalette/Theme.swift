@@ -41,8 +41,18 @@ enum Theme {
         return Color(dark: Color(red: r, green: g, blue: b), light: Color(red: mix(r), green: mix(g), blue: mix(b)))
     }
     static func wash(_ a: Double) -> Color { Color(dark: Color.white.opacity(a), light: Color.black.opacity(a)) }
+    static let crTiny: CGFloat = 4     // tags, checkboxes, hairline boxes
+    static let crSmall: CGFloat = 8    // chips and the selected segment inside a control
     static let cr: CGFloat = 10        // controls
     static let crCard: CGFloat = 14    // cards and tiles
+    static let crLarge: CGFloat = 18   // drop zones and large panels
+    // Type scale (points)
+    static let fMicro: CGFloat = 9     // badges
+    static let fCaption: CGFloat = 10
+    static let fSmall: CGFloat = 11
+    static let fBody: CGFloat = 12
+    static let fLabel: CGFloat = 13
+    static let fTitle: CGFloat = 14
 }
 
 enum AppearanceChoice: String, CaseIterable { case system = "System", light = "Light", dark = "Dark"
@@ -59,7 +69,7 @@ struct EosCard: GroupBoxStyle {
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             configuration.label
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: Theme.fBody, weight: .semibold))
                 .foregroundStyle(Theme.inkFaint)
             configuration.content
         }
@@ -75,7 +85,7 @@ struct EosKey: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12, weight: .medium))
+            .font(.system(size: Theme.fBody, weight: .medium))
             .padding(.horizontal, 12).padding(.vertical, 7)
             .foregroundStyle(enabled ? Theme.ink : Theme.inkFaint)
             .background(RoundedRectangle(cornerRadius: Theme.cr).fill(configuration.isPressed ? Theme.accent.opacity(0.35) : Theme.raised.opacity(enabled ? 1 : 0.5)))
@@ -89,30 +99,30 @@ struct TabStrip: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 4) {
-                typeTab("Color", .color)
-                typeTab("Beam", .beam)
+                typeTab(String(localized: "Color"), .color)
+                typeTab(String(localized: "Beam"), .beam)
             }
             .padding(4)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.well))
+            .background(RoundedRectangle(cornerRadius: Theme.cr).fill(Theme.well))
             Spacer()
         }
         .overlay {
             tab("Preview (\(m.selected.count))", .preview)
                 .padding(4)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.well))
+                .background(RoundedRectangle(cornerRadius: Theme.cr).fill(Theme.well))
         }
     }
     private func typeTab(_ title: String, _ type: PaletteType) -> some View {
         let n = m.selected.filter { $0.type == type }.count
-        return tab("\(title) (\(n))", .fixture, on: (m.tab == .fixture || m.tab == .gels) && m.paletteType == type) { m.tab = .fixture; m.paletteType = type }
+        return tab(LocalizedStringKey("\(title) (\(n))"), .fixture, on: (m.tab == .fixture || m.tab == .gels) && m.paletteType == type) { m.tab = .fixture; m.paletteType = type }
     }
-    private func tab(_ title: String, _ t: AppModel.Tab, on: Bool? = nil, action: (() -> Void)? = nil) -> some View {
+    private func tab(_ title: LocalizedStringKey, _ t: AppModel.Tab, on: Bool? = nil, action: (() -> Void)? = nil) -> some View {
         let on = on ?? (m.tab == t)
         return Button { if let action { action() } else { m.tab = t } } label: {
-            Text(title).font(.system(size: 13, weight: .semibold))
+            Text(title).font(.system(size: Theme.fLabel, weight: .semibold))
                 .foregroundStyle(on ? Theme.onAccent : Theme.inkDim)
                 .padding(.horizontal, 18).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 9).fill(on ? Theme.accent : Color.clear))
+                .background(RoundedRectangle(cornerRadius: Theme.crSmall).fill(on ? Theme.accent : Color.clear))
         }.buttonStyle(.plain)
     }
 }
@@ -122,7 +132,7 @@ struct EosKeyPrimary: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: Theme.fBody, weight: .semibold))
             .frame(maxWidth: .infinity).padding(.vertical, 9)
             .foregroundStyle(enabled ? Theme.onAccent : Theme.inkFaint)
             .background(RoundedRectangle(cornerRadius: Theme.cr).fill(enabled ? Theme.accent.opacity(configuration.isPressed ? 0.7 : 1) : Theme.raised))
@@ -134,7 +144,7 @@ struct EosKeyGrand: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .bold))
+            .font(.system(size: Theme.fTitle, weight: .bold))
             .padding(.horizontal, 30).frame(height: 42)
             .foregroundStyle(enabled ? Theme.onAccent : Theme.inkFaint)
             .background(RoundedRectangle(cornerRadius: Theme.cr).fill(enabled ? Theme.accent.opacity(configuration.isPressed ? 0.7 : 1) : Theme.raised))
@@ -158,10 +168,10 @@ struct Fold<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(.easeInOut(duration: 0.15)) { open.toggle() } } label: {
                 HStack(spacing: 6) {
-                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.inkDim)
-                    if let badge { Text(badge).font(.system(size: 10, weight: .bold)).padding(.horizontal, 5).background(Capsule().fill(Color.orange)).foregroundStyle(.black) }
+                    Text(title).font(.system(size: Theme.fBody, weight: .semibold)).foregroundStyle(Theme.inkDim)
+                    if let badge { Text(badge).font(.system(size: Theme.fCaption, weight: .bold)).padding(.horizontal, 5).background(Capsule().fill(Color.orange)).foregroundStyle(.black) }
                     Spacer()
-                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: Theme.fMicro, weight: .bold)).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
             }.buttonStyle(.plain)
@@ -178,7 +188,7 @@ struct FilterKey: View {
     let title: String; let on: Bool; var double: (() -> Void)? = nil; let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(.system(size: 11, weight: on ? .semibold : .regular))
+            Text(title).font(.system(size: Theme.fSmall, weight: on ? .semibold : .regular))
                 .foregroundStyle(on ? Theme.accent : Theme.inkDim)
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background(Capsule().fill(on ? Theme.accent.opacity(0.16) : Theme.well))
@@ -196,7 +206,7 @@ struct ParamKey: View {
         Button(action: action) {
             VStack(spacing: 1) {
                 Text(title).font(.system(size: small ? 12 : 12, weight: on ? .semibold : .regular)).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center)
-                if let sub { Text(sub).font(.system(size: 10).monospacedDigit()).opacity(0.7) }
+                if let sub { Text(sub).font(.system(size: Theme.fCaption).monospacedDigit()).opacity(0.7) }
             }
             .foregroundStyle(on ? Theme.accent : (dim ? Theme.inkFaint : Theme.ink))
             .padding(.horizontal, 6).frame(maxWidth: .infinity).frame(height: small ? 28 : 52)

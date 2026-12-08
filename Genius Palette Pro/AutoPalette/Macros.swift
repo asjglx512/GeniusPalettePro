@@ -100,7 +100,7 @@ extension AppModel {
     func exportMacros(_ lib: MacroLibrary) {
         let list = lib.ticked
         guard !list.isEmpty else { setStatus("Tick the macros to export first.", error: true); return }
-        save((MacroLibrary.header + MacroLibrary.records(list)).joined(separator: "\n"), name: "\(baseName)_macros.asc", type: UTType(filenameExtension: "asc") ?? .plainText)
+        save((MacroLibrary.header + MacroLibrary.records(list)).joined(separator: "\n"), name: "\(baseName)_Macros.asc", type: UTType(filenameExtension: "asc") ?? .plainText, imports: ["Macros"])
     }
 }
 
@@ -110,6 +110,7 @@ struct MacrosView: View {
     @State private var search = ""
     @State private var selection: UUID?
     @State private var importing = false
+    @Environment(\.undoManager) private var undo
     @State private var fromArchive = false
     @State private var incoming: [MacroItem] = []
     @State private var chosen: Set<UUID> = []
@@ -151,7 +152,7 @@ struct MacrosView: View {
     private func emptySlot(_ n: Int) -> some View {
         ZStack(alignment: .bottomTrailing) {
             RoundedRectangle(cornerRadius: Theme.cr).fill(Theme.raised)
-            Text("\(n)").font(.system(size: 9)).foregroundStyle(Theme.inkFaint).padding(3)
+            Text("\(n)").font(.system(size: Theme.fMicro)).foregroundStyle(Theme.inkFaint).padding(3)
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -165,11 +166,11 @@ struct MacrosView: View {
         let clash = clashes.contains(n) && on
         return ZStack {
             RoundedRectangle(cornerRadius: Theme.cr).fill(sel ? Theme.tone(0.42, 0.34, 0.30) : Theme.tone(0.30, 0.25, 0.23))
-            Text(item.name).font(.system(size: 10)).multilineTextAlignment(.center).lineLimit(3)
+            Text(item.name).font(.system(size: Theme.fCaption)).multilineTextAlignment(.center).lineLimit(3)
                 .padding(.horizontal, 3).padding(.bottom, 8)
             VStack {
                 HStack {
-                    Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 11))
+                    Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: Theme.fSmall))
                         .foregroundStyle(on ? Theme.accent : Theme.inkDim)
                         .onTapGesture { bind(item.id, \.include).wrappedValue.toggle() }
                     Spacer()
@@ -177,7 +178,7 @@ struct MacrosView: View {
                 Spacer()
                 HStack(alignment: .bottom) {
                     Spacer()
-                    Text("\(n)").font(.system(size: 9, weight: .semibold)).foregroundStyle(clash ? .red : Theme.inkDim)
+                    Text("\(n)").font(.system(size: Theme.fMicro, weight: .semibold)).foregroundStyle(clash ? .red : Theme.inkDim)
                 }
             }.padding(3)
         }
@@ -200,7 +201,7 @@ struct MacrosView: View {
                 Text("Macro Contents")
                 Spacer()
             }
-            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.inkDim)
+            .font(.system(size: Theme.fSmall, weight: .semibold)).foregroundStyle(Theme.inkDim)
             .padding(.horizontal, 12).frame(height: 28).background(Theme.raised)
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -211,11 +212,11 @@ struct MacrosView: View {
                                 .foregroundStyle(item.include ? Theme.accent : Theme.inkDim)
                                 .onTapGesture { bind(item.id, \.include).wrappedValue.toggle() }
                             TextField("", value: bind(item.id, \.number), format: .number.grouping(.never))
-                                .textFieldStyle(.plain).font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .textFieldStyle(.plain).font(.system(size: Theme.fBody, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(clashes.contains(item.number) && item.include ? .red : Theme.accent).frame(width: 70)
-                            TextField("", text: bind(item.id, \.name)).textFieldStyle(.plain).font(.system(size: 12)).frame(width: 240)
-                            Text(item.isDivider ? "" : (item.mode ?? "Default")).font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 120, alignment: .leading)
-                            Text(item.contents.joined(separator: "  ♦  ")).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.inkDim).lineLimit(1)
+                            TextField("", text: bind(item.id, \.name)).textFieldStyle(.plain).font(.system(size: Theme.fBody)).frame(width: 240)
+                            Text(item.isDivider ? "" : (item.mode ?? "Default")).font(.system(size: Theme.fBody)).foregroundStyle(.secondary).frame(width: 120, alignment: .leading)
+                            Text(item.contents.joined(separator: "  ♦  ")).font(.system(size: Theme.fBody, design: .monospaced)).foregroundStyle(Theme.inkDim).lineLimit(1)
                             Spacer()
                         }
                         .padding(.horizontal, 12).frame(height: 28)
@@ -281,7 +282,7 @@ struct MacrosView: View {
             incoming = found
             chosen = Set(found.filter { !lib.isKnown($0) }.map(\.id))
             reviewing = true
-        } catch { m.setStatus("Couldn't read that file: \(error.localizedDescription)", error: true) }
+        } catch { m.setStatus("Couldn't read that file: \(error.localizedDescription) Check it is an Eos ASCII export.", error: true) }
     }
 
     private var reviewSheet: some View {
@@ -355,13 +356,13 @@ struct MacrosView: View {
                         }
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Macro Contents").font(.caption.weight(.semibold))
-                            TextEditor(text: contents).font(.system(size: 12, design: .monospaced))
+                            TextEditor(text: contents).font(.system(size: Theme.fBody, design: .monospaced))
                                 .scrollContentBackground(.hidden).padding(4).background(Theme.wash(0.07))
                                 .overlay(RoundedRectangle(cornerRadius: Theme.cr).stroke(Theme.accent.opacity(0.7)))
                                 .frame(maxWidth: .infinity)
                         }
                     } else { Spacer() }
-                    Button(role: .destructive) { lib.items.removeAll { $0.id == id }; selection = nil } label: { Image(systemName: "trash") }.padding(.top, 18)
+                    Button(role: .destructive) { undo?.remember("Delete Macro", on: lib, was: lib.items, now: { lib.items }, apply: { lib.items = $0 }); lib.items.removeAll { $0.id == id }; selection = nil } label: { Image(systemName: "trash").accessibilityLabel("Delete Macro") }.padding(.top, 18)
                 }
             }.padding(12)
         } else {

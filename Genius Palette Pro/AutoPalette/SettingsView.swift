@@ -42,10 +42,10 @@ struct SettingsView: View {
                             Text(t.name).lineLimit(1)
                             Spacer(minLength: 0)
                         }
-                        .font(.system(size: 13, weight: on ? .semibold : .regular))
+                        .font(.system(size: Theme.fLabel, weight: on ? .semibold : .regular))
                         .foregroundStyle(on ? Theme.onAccent : Theme.inkDim)
                         .padding(.horizontal, 10).padding(.vertical, 7)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(on ? Theme.accent : Color.clear))
+                        .background(RoundedRectangle(cornerRadius: Theme.crSmall).fill(on ? Theme.accent : Color.clear))
                         .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
@@ -79,13 +79,26 @@ struct SettingsView: View {
         .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { r in
             if case .success(let url) = r { m.importCalibration(url: url) }
         }
-        .fileImporter(isPresented: $pickingShow, allowedContentTypes: [UTType(filenameExtension: "asc") ?? .plainText, .plainText]) { r in
+        .fileImporter(isPresented: $pickingShow, allowedContentTypes: [UTType(filenameExtension: "asc") ?? .plainText, .plainText] + ["esf3d", "esf2", "esf"].compactMap { UTType(filenameExtension: $0) }) { r in
             if case .success(let url) = r { m.loadShow(url: url) }
         }
     }
 
     @AppStorage("autosave") private var autosave = true
+    @AppStorage("uiMode") private var uiMode = "standard"
     private var generalTab: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            GroupBox("Mode") {
+                Picker("", selection: $uiMode) {
+                    Text("Standard").tag("standard")
+                    Text("Workflow").tag("workflow")
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 220)
+            }
+            savingBox
+        }
+    }
+
+    private var savingBox: some View {
         GroupBox("Saving") {
             VStack(alignment: .leading, spacing: 8) {
                 Toggle("Autosave", isOn: $autosave).toggleStyle(.switch)
@@ -106,7 +119,7 @@ struct SettingsView: View {
                             .frame(width: 150).frame(height: 96)
                             .clipShape(RoundedRectangle(cornerRadius: Theme.crCard))
                             .overlay(RoundedRectangle(cornerRadius: Theme.crCard).stroke(on ? Theme.accent : Theme.hairline, lineWidth: on ? 2.5 : 1))
-                        Text(c.rawValue).font(.system(size: 12, weight: on ? .semibold : .regular))
+                        Text(c.rawValue).font(.system(size: Theme.fBody, weight: on ? .semibold : .regular))
                             .foregroundStyle(on ? Theme.ink : Theme.inkDim)
                     }
                 }.buttonStyle(.plain)
@@ -122,8 +135,8 @@ struct SettingsView: View {
                 bg
                 VStack(alignment: .leading, spacing: 6) {
                     Capsule().fill(Color(hex: 0xF5A524)).frame(width: 34, height: 8)
-                    RoundedRectangle(cornerRadius: 6).fill(card).frame(height: 44)
-                    HStack(spacing: 4) { ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 4).fill(card).frame(height: 14) } }
+                    RoundedRectangle(cornerRadius: Theme.crSmall).fill(card).frame(height: 44)
+                    HStack(spacing: 4) { ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: Theme.crTiny).fill(card).frame(height: 14) } }
                 }.padding(10)
             }
     }
@@ -138,31 +151,39 @@ struct SettingsView: View {
 
     static let stepKeys = ["Zoom", "Iris", "Frost", "Focus", "CTO", "CTB", "CTC", "Tint", "Rotation", "Shutter Box", "Shutter Rotation", "Strobe", "Other Sweeps"]
 
-    private func stepRow(_ title: String, _ sel: Binding<Double>, off: Bool = true, options: [Double] = [5, 10, 20, 25]) -> some View {
-        HStack(spacing: 10) {
-            Text(title).font(.system(size: 12)).lineLimit(1)
+    private func stepCount(_ pct: Double) -> Int { pct <= 0 ? 0 : Int((100 / pct).rounded()) + 1 }
+
+    /// One parameter: a menu showing "Default (10%)" until changed, the number of palettes it makes, and a way back to the default.
+    private func stepRow(_ key: String) -> some View {
+        let override = m.steps[key]
+        let value = override ?? m.step
+        return HStack(spacing: 8) {
+            Text(key).font(.system(size: Theme.fBody)).lineLimit(1)
             Spacer(minLength: 6)
-            let opts: [Double] = (off ? [0] : []) + options
-            HStack(spacing: 2) {
-                ForEach(opts, id: \.self) { o in
-                    let on = sel.wrappedValue == o
-                    Button { sel.wrappedValue = o } label: {
-                        Text(o == 0 ? "Off" : "\(Int(o))%").font(.system(size: 11, weight: on ? .semibold : .regular)).lineLimit(1)
-                            .foregroundStyle(on ? Theme.onAccent : Theme.inkDim)
-                            .frame(maxWidth: .infinity).padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(on ? Theme.accent : Color.clear))
-                    }.buttonStyle(.plain)
-                }
+            Text(value == 0 ? "No Palettes" : "\(stepCount(value)) Steps").font(.system(size: Theme.fSmall)).foregroundStyle(Theme.inkDim).lineLimit(1)
+            Menu {
+                Button("Default (\(Int(m.step))%)") { m.steps[key] = nil }
+                Divider()
+                Button("Off") { m.steps[key] = 0 }
+                ForEach([5.0, 10, 20, 25], id: \.self) { o in Button("\(Int(o))%") { m.steps[key] = o } }
+            } label: {
+                Text(override == nil ? "Default" : override == 0 ? "Off" : "\(Int(value))%")
+                    .font(.system(size: Theme.fSmall, weight: override == nil ? .regular : .semibold))
+                    .foregroundStyle(override == nil ? Theme.inkDim : Theme.onAccent)
+                    .frame(width: 64).padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: Theme.crSmall).fill(override == nil ? Theme.wash(0.06) : Theme.accent))
             }
-            .padding(2).background(RoundedRectangle(cornerRadius: 8).fill(Theme.wash(0.06)))
-            .frame(width: off ? 180 : 150)
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            Button { m.steps[key] = nil } label: { Image(systemName: "arrow.uturn.backward").font(.system(size: Theme.fCaption)).accessibilityLabel("Reset to Default") }
+                .buttonStyle(.plain).foregroundStyle(Theme.inkDim).help("Reset to Default")
+                .opacity(override == nil ? 0 : 1).disabled(override == nil)
         }
     }
 
-    private func stepGroup(_ title: String, _ keys: [String]) -> some View {
+    private func stepGroup(_ title: LocalizedStringKey, _ keys: [String]) -> some View {
         GroupBox(title) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 22), GridItem(.flexible())], alignment: .leading, spacing: 8) {
-                ForEach(keys, id: \.self) { k in stepRow(k, Binding(get: { m.steps[k] ?? m.step }, set: { m.steps[k] = $0 })) }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 28), GridItem(.flexible())], alignment: .leading, spacing: 8) {
+                ForEach(keys, id: \.self) { k in stepRow(k) }
             }
         }
     }
@@ -171,36 +192,75 @@ struct SettingsView: View {
         let extra = (["Other Sweeps"] + m.sweepNames).filter { !["Strobe", "Rotation"].contains($0) }
         return ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                GroupBox("Starting Numbers") {
-                    VStack(spacing: 8) { intField("Color Palettes From", $m.colorStart); intField("Beam Palettes From", $m.beamStart) }
+                HStack(alignment: .top, spacing: 12) {
+                    GroupBox("Starting Numbers") {
+                        VStack(spacing: 8) { intField("Color Palettes From", $m.colorStart); intField("Beam Palettes From", $m.beamStart) }
+                    }.frame(maxWidth: .infinity)
+                    GroupBox("All Parameters") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("Default Step").font(.callout)
+                                Spacer()
+                                Picker("", selection: $m.step) { ForEach([5.0, 10, 20, 25], id: \.self) { Text("\(Int($0))%").tag($0) } }
+                                    .pickerStyle(.segmented).labelsHidden().frame(width: 190)
+                            }
+                            HStack {
+                                Text("\(stepCount(m.step)) Steps Per Parameter").font(.caption).foregroundStyle(Theme.inkDim)
+                                Spacer()
+                                Button("Reset All Steps") { m.steps = [:] }.controlSize(.small).disabled(m.steps.isEmpty)
+                            }
+                        }
+                    }.frame(maxWidth: .infinity)
                 }
-                GroupBox("All Parameters") { stepRow("Default Step", $m.step, off: false) }
                 stepGroup("Beam", ["Zoom", "Iris", "Frost", "Focus"])
                 stepGroup("Color", ["CTO", "CTB", "CTC", "Tint"])
                 stepGroup("Shutter and Motion", ["Shutter Box", "Shutter Rotation", "Strobe", "Rotation"])
                 stepGroup("Other", Array(NSOrderedSet(array: extra)) as? [String] ?? extra)
-                GroupBox("Shutter Box") { stepRow("Rotate Box Size", $m.boxRotate, off: false, options: [25, 50, 75, 100]) }
+                GroupBox("Shutter Box") { HStack {
+                    Text("Rotate Box Size").font(.callout)
+                    Spacer()
+                    Picker("", selection: $m.boxRotate) { ForEach([25.0, 50, 75, 100], id: \.self) { Text("\(Int($0))%").tag($0) } }
+                        .pickerStyle(.segmented).labelsHidden().frame(width: 220)
+                } }
             }
         }
     }
 
-    private func intField(_ title: String, _ value: Binding<Int>) -> some View {
+    private func intField(_ title: LocalizedStringKey, _ value: Binding<Int>) -> some View {
         HStack { Text(title).font(.callout); Spacer(); TextField("", value: value, format: .number.grouping(.never)).textFieldStyle(.roundedBorder).frame(width: 80).multilineTextAlignment(.trailing) }
     }
 
+    private func gelField(_ name: String, _ fraction: Int, _ value: Binding<Int>) -> some View {
+        HStack(spacing: 10) {
+            Text(name).font(.callout)
+            Text(".\(fraction)").font(.callout).foregroundStyle(Theme.inkDim)
+            Spacer(minLength: 8)
+            TextField("", value: value, format: .number.grouping(.never)).textFieldStyle(.roundedBorder).frame(width: 64).multilineTextAlignment(.trailing)
+        }
+    }
+
     private var gelNumbers: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Toggle("Use the Gel's Own Number", isOn: $m.gelNumbering.enabled)
-            if m.gelNumbering.enabled {
-                Toggle("Lone Gels Take the Whole Number", isOn: $m.gelNumbering.loneWhole)
-                intField("Lee  (.\(m.gelNumbering.lee))", $m.gelNumbering.lee)
-                intField("Rosco  (.\(m.gelNumbering.rosco))", $m.gelNumbering.rosco)
-                intField("Gam  (.\(m.gelNumbering.gam))", $m.gelNumbering.gam)
-                intField("Rosco e-colour+  (.\(m.gelNumbering.ecolour))", $m.gelNumbering.ecolour)
-            }
-            intField("Other Gels Start At", $m.gelStart)
-            Spacer()
-        }.padding(.top, 8)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                GroupBox("Numbering") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle("Use the Gel's Own Number", isOn: $m.gelNumbering.enabled)
+                        if m.gelNumbering.enabled { Toggle("Lone Gels Take the Whole Number", isOn: $m.gelNumbering.loneWhole) }
+                    }
+                }
+                if m.gelNumbering.enabled {
+                    GroupBox("Makers") {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 28), GridItem(.flexible())], alignment: .leading, spacing: 12) {
+                            gelField("Lee", m.gelNumbering.lee, $m.gelNumbering.lee)
+                            gelField("Rosco", m.gelNumbering.rosco, $m.gelNumbering.rosco)
+                            gelField("Gam", m.gelNumbering.gam, $m.gelNumbering.gam)
+                            gelField("Rosco e-colour+", m.gelNumbering.ecolour, $m.gelNumbering.ecolour)
+                        }
+                    }
+                }
+                GroupBox("Other Gels") { intField("Start At", $m.gelStart) }
+            }.padding(.top, 8)
+        }
     }
 
     private var showFile: some View {
@@ -253,6 +313,7 @@ struct SettingsView: View {
                         if let v = version { row("Version", v) }
                         if let d = m.libraryDate { row("Loaded", d.formatted(date: .abbreviated, time: .shortened)) }
                         row("Fixture personalities", "\(m.fixtureIndex.count)")
+                        if m.manufacturers.isEmpty { Label("Manufacturer names are missing. Choose the library zip again to add them.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.caption) }
                         row("Color calibration records", "\(m.calibration?.records.count ?? 0)")
                     }
                     HStack {
@@ -268,7 +329,7 @@ struct SettingsView: View {
         }.padding(.top, 8)
     }
 
-    private func row(_ k: String, _ v: String) -> some View {
+    private func row(_ k: LocalizedStringKey, _ v: String) -> some View {
         HStack { Text(k).foregroundStyle(.secondary); Spacer(); Text(v).lineLimit(1).truncationMode(.middle) }.font(.callout)
     }
 }

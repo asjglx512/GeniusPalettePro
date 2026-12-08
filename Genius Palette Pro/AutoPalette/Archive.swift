@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 /// What an archived record is. The raw `$` kind is how Eos names it in an ASCII file.
 enum ArchiveKind: String, Codable, CaseIterable, Identifiable {
-    case macro, color, beam, intensity, focus, preset
+    case macro, color, beam, intensity, focus, preset, cue
     var id: String { rawValue }
     var record: String {
         switch self {
@@ -13,16 +13,18 @@ enum ArchiveKind: String, Codable, CaseIterable, Identifiable {
         case .intensity: return "IntensPalette"
         case .focus: return "FocusPalette"
         case .preset: return "Preset"
+        case .cue: return "Cue"
         }
     }
     var title: String {
         switch self {
         case .macro: return "Macros"
-        case .color: return "Color Palettes"
+        case .color: return String(localized: "Color Palettes")
         case .beam: return "Beam Palettes"
         case .intensity: return "Intensity Palettes"
         case .focus: return "Focus Palettes"
         case .preset: return "Presets"
+        case .cue: return "Cues"
         }
     }
     static func from(record: String) -> ArchiveKind? { allCases.first { $0.record == record } }
@@ -39,7 +41,7 @@ struct ArchiveItem: Identifiable, Codable, Equatable {
     var ticked = false
 
     /// Same record, ignoring where it sits: used to spot something already archived.
-    var fingerprint: String { kind.rawValue + "|" + lines.dropFirst().joined(separator: "\n") }
+    var fingerprint: String { kind.rawValue + "|" + (kind == .cue ? lines : Array(lines.dropFirst())).joined(separator: "\n") }
 }
 
 @MainActor
@@ -56,20 +58,47 @@ final class ArchiveStore: ObservableObject {
 
     @discardableResult
     func add(_ found: [ArchiveItem]) -> Int {
+        let r = Self.merged(items, found)
+        items = r.items
+        return r.added
+    }
+
+    /// The same, with the number crunching done off the main thread so a big import doesn't freeze the window.
+    func addInBackground(_ found: [ArchiveItem]) async -> Int {
+        let current = items
+        let r = await Task.detached(priority: .userInitiated) { Self.merged(current, found) }.value
+        items = r.items
+        return r.added
+    }
+
+    /// Which of these are already archived. Built once from a fingerprint set, so it stays quick with thousands of records.
+    nonisolated static func knownIDs(_ found: [ArchiveItem], in current: [ArchiveItem]) -> Set<UUID> {
+        let prints = Set(current.map(\.fingerprint))
+        return Set(found.filter { prints.contains($0.fingerprint) }.map(\.id))
+    }
+
+    nonisolated static func merged(_ current: [ArchiveItem], _ found: [ArchiveItem]) -> (items: [ArchiveItem], added: Int) {
+        var items = current
+        var prints = Set(items.map(\.fingerprint))
+        func key(_ i: ArchiveItem) -> String { i.kind.rawValue + "|" + i.number + "|" + i.label }
+        var at: [String: Int] = [:]
+        for (k, i) in items.enumerated() { at[key(i)] = k }
         var n = 0
-        for var i in found where !isKnown(i) {
+        for var i in found {
+            let fp = i.fingerprint
+            if prints.contains(fp) { continue }
             i.ticked = false
             // An earlier, shorter copy of the same record (read before the reader kept whole records) is replaced.
-            if let k = items.firstIndex(where: { $0.kind == i.kind && $0.number == i.number && $0.label == i.label && $0.lines.count < i.lines.count }) { items[k] = i } else { items.append(i) }
-            n += 1
+            if let k = at[key(i)], items[k].lines.count < i.lines.count { items[k] = i } else { at[key(i)] = items.count; items.append(i) }
+            prints.insert(fp); n += 1
         }
-        return n
+        return (items, n)
     }
 
     // MARK: Reading an Eos ASCII export
 
     /// Pulls every macro, palette and preset record out of an Eos ASCII file.
-    static func parse(text: String, source: String) -> [ArchiveItem] {
+    nonisolated static func parse(text: String, source: String) -> [ArchiveItem] {
         var out: [ArchiveItem] = []
         var cur: [String] = []
         var kind: ArchiveKind?
@@ -79,14 +108,17 @@ final class ArchiveStore: ObservableObject {
             guard let kind, let head = cur.first else { return }
             let number = head.split(separator: " ", omittingEmptySubsequences: true).dropFirst().first.map(String.init) ?? ""
             var label = ""
+            let list = kind == .cue ? (head.split(separator: " ", omittingEmptySubsequences: true).dropFirst(2).first.map(String.init) ?? "") : ""
             for l in cur.dropFirst() {
                 let t = l.trimmingCharacters(in: .whitespaces)
                 if t.hasPrefix("Text ") { label = String(t.dropFirst(5)); break }
                 if t == "Text" { break }
             }
+            if kind == .cue { label = "List \(list): " + label }
             out.append(ArchiveItem(kind: kind, number: number, label: label, lines: cur, source: source))
         }
         for raw in text.components(separatedBy: .newlines) {
+            if raw.hasPrefix("Cue ") { flush(); kind = .cue; cur = [raw]; continue }
             if raw.hasPrefix("$"), !raw.hasPrefix("$$") {
                 flush()
                 let word = raw.dropFirst().prefix { !$0.isWhitespace }
@@ -116,7 +148,7 @@ final class ArchiveStore: ObservableObject {
     /// Works out what copying would do without touching the show. Nothing already in the show is ever replaced.
     func plan(_ picked: [ArchiveItem], starts: [ArchiveKind: Int], clash: Clash, macros: MacroLibrary?, rig: RigCheckModel?) -> [Row] {
         var rows: [Row] = []
-        for k in ArchiveKind.allCases {
+        for k in ArchiveKind.allCases where k != .cue {   // cues are exported, not copied into the show
             let list = picked.filter { $0.kind == k }.sorted { (Double($0.number) ?? 0) < (Double($1.number) ?? 0) }
             guard let low = list.compactMap({ Double($0.number) }).min() else { continue }
             let delta = starts[k].map { $0 - Int(low) } ?? 0
@@ -175,15 +207,23 @@ final class ArchiveStore: ObservableObject {
 
     /// ASCII records for the ticked items. Where a start number is given for a kind, that kind's items keep their spacing
     /// but shift so the lowest one lands on the start number.
+    nonisolated static func listOf(_ i: ArchiveItem) -> String { i.lines.first?.split(separator: " ", omittingEmptySubsequences: true).dropFirst(2).first.map(String.init) ?? "" }
+
     static func records(of picked: [ArchiveItem], starts: [ArchiveKind: Int]) -> [String] {
         var out: [String] = []
         for k in ArchiveKind.allCases {
             let list = picked.filter { $0.kind == k }.sorted { (Double($0.number) ?? 0) < (Double($1.number) ?? 0) }
             guard let low = list.compactMap({ Double($0.number) }).min() else { continue }
             let delta = starts[k].map { Double($0) - low }
-            for i in list {
+            var lastList = ""
+            for i in list.sorted(by: { (listOf($0), Double($0.number) ?? 0) < (listOf($1), Double($1.number) ?? 0) }) {
                 var lines = i.lines
-                if let delta, let n = Double(i.number) { lines[0] = "$\(k.record) \(Self.fmt(n + delta))" }
+                if k == .cue {
+                    // Each cue goes in under its own cue list, as Eos writes them.
+                    let l = listOf(i)
+                    if let delta, let n = Double(i.number) { lines[0] = "Cue \(Self.fmt(n + delta)) \(l)" }
+                    if l != lastList { out += ["$CueList \(l)", " "]; lastList = l }
+                } else if let delta, let n = Double(i.number) { lines[0] = "$\(k.record) \(Self.fmt(n + delta))" }
                 out += lines + [" "]
             }
         }
@@ -202,7 +242,7 @@ final class ArchiveStore: ObservableObject {
     }
 
     /// Reads archive items from an ASCII file, an archive bundle, or another show's `.gpp`.
-    static func read(url: URL) throws -> [ArchiveItem] {
+    nonisolated static func read(url: URL) throws -> [ArchiveItem] {
         let data = try Data(contentsOf: url)
         switch url.pathExtension.lowercased() {
         case "asc", "txt":
@@ -238,16 +278,16 @@ struct ArchiveTypeTabs: View {
                 let on = kind == k
                 Button { kind = k } label: {
                     HStack(spacing: 5) {
-                        Text(k.short).font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
-                        Text("\(counts[k] ?? 0)").font(.system(size: 11)).opacity(0.7).lineLimit(1).fixedSize()
+                        Text(k.short).font(.system(size: Theme.fBody, weight: .semibold)).lineLimit(1).fixedSize()
+                        Text("\(counts[k] ?? 0)").font(.system(size: Theme.fSmall)).opacity(0.7).lineLimit(1).fixedSize()
                     }
                     .foregroundStyle(on ? Theme.onAccent : Theme.inkDim)
                     .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(on ? Theme.accent : Color.clear))
+                    .background(RoundedRectangle(cornerRadius: Theme.crSmall).fill(on ? Theme.accent : Color.clear))
                 }.buttonStyle(.plain)
             }
         }
-        .padding(3).background(RoundedRectangle(cornerRadius: 11).fill(Theme.well))
+        .padding(3).background(RoundedRectangle(cornerRadius: Theme.cr).fill(Theme.well))
     }
 }
 
@@ -255,11 +295,12 @@ extension ArchiveKind {
     var short: String {
         switch self {
         case .macro: return "Macros"
-        case .color: return "Color"
+        case .color: return String(localized: "Color")
         case .beam: return "Beam"
         case .intensity: return "Intensity"
         case .focus: return "Focus"
         case .preset: return "Presets"
+        case .cue: return "Cues"
         }
     }
 }
@@ -298,32 +339,46 @@ struct ArchiveItemList: View {
                 Spacer()
                 if ticking {
                     Button("All") { for i in list where !known(i) { chosen.insert(i.id) } }.controlSize(.small)
+                        .simultaneousGesture(TapGesture(count: 2).onEnded { for i in items where !known(i) { chosen.insert(i.id) } })   // double-click: every tab
                     Button("None") { for i in list { chosen.remove(i.id) } }.controlSize(.small)
                 }
                 ArchiveSearch(text: $search)
                 if let trailing { trailing }
             }.padding(.horizontal, 16).padding(.vertical, 10)
             Divider().overlay(Theme.hairline)
+            HStack(spacing: 12) {
+                if ticking { Color.clear.frame(width: 22, height: 1) }
+                Text("Number").frame(width: 64, alignment: .trailing)
+                Text("Name").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Show").frame(width: 260, alignment: .leading)
+                if delete != nil { Color.clear.frame(width: 18, height: 1) }
+            }
+            .font(.system(size: Theme.fSmall, weight: .semibold)).foregroundStyle(Theme.inkDim)
+            .padding(.horizontal, 20).frame(height: 28).background(Theme.well.opacity(0.5))
+            Divider().overlay(Theme.hairline)
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(list) { i in
+                    ForEach(Array(list.enumerated()), id: \.element.id) { n, i in
                         let dup = known(i)
-                        HStack(spacing: 10) {
+                        let on = chosen.contains(i.id)
+                        HStack(spacing: 12) {
                             if ticking {
-                                Toggle("", isOn: Binding(get: { chosen.contains(i.id) }, set: { if $0 { chosen.insert(i.id) } else { chosen.remove(i.id) } }))
-                                    .labelsHidden().checkbox().disabled(dup)
+                                Toggle("", isOn: Binding(get: { on }, set: { if $0 { chosen.insert(i.id) } else { chosen.remove(i.id) } }))
+                                    .labelsHidden().checkbox().disabled(dup).frame(width: 22)
                             }
-                            Text(i.number).font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.inkDim).frame(width: 64, alignment: .trailing)
-                            Text(i.label.isEmpty ? "Untitled" : i.label).font(.system(size: 12)).lineLimit(1)
-                            Spacer()
-                            if dup { Text("Already Archived").font(.system(size: 11)).foregroundStyle(Theme.inkFaint) }
-                            else { Text(i.source).font(.system(size: 11)).foregroundStyle(Theme.inkFaint).lineLimit(1) }
-                            if let delete { Button { delete(i) } label: { Image(systemName: "trash") }.buttonStyle(.plain).foregroundStyle(Theme.inkFaint) }
+                            Text(i.number).font(.system(size: Theme.fLabel).monospacedDigit()).foregroundStyle(Theme.inkDim).frame(width: 64, alignment: .trailing)
+                            Text(i.label.isEmpty ? "Untitled" : i.label).font(.system(size: Theme.fLabel)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(dup ? "Already Archived" : i.source).font(.system(size: Theme.fBody)).foregroundStyle(Theme.inkFaint).lineLimit(1).frame(width: 260, alignment: .leading)
+                            if let delete { Button { delete(i) } label: { Image(systemName: "trash").accessibilityLabel("Delete From Archive") }.buttonStyle(.plain).foregroundStyle(Theme.inkFaint).frame(width: 18) }
                         }
-                        .padding(.horizontal, 16).padding(.vertical, 5).opacity(dup ? 0.5 : 1)
+                        .padding(.horizontal, 20).frame(height: 32)
+                        .background(on ? Theme.accent.opacity(0.14) : (n % 2 == 1 ? Theme.wash(0.04) : Color.clear))
+                        .opacity(dup ? 0.5 : 1)
+                        .contentShape(Rectangle())
+                        .onTapGesture { if ticking && !dup { if on { chosen.remove(i.id) } else { chosen.insert(i.id) } } }
                     }
                     if list.isEmpty { Text("No Matches").foregroundStyle(Theme.inkDim).padding(20) }
-                }.padding(.vertical, 6)
+                }
             }
         }
         .onAppear { if let f = ArchiveKind.allCases.first(where: { (counts[$0] ?? 0) > 0 }), (counts[kind] ?? 0) == 0 { kind = f } }
@@ -337,7 +392,7 @@ struct WizardSteps: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(titles.indices, id: \.self) { i in
-                Text(titles[i]).font(.system(size: 12, weight: i == at ? .semibold : .regular))
+                Text(titles[i]).font(.system(size: Theme.fBody, weight: i == at ? .semibold : .regular))
                     .foregroundStyle(i == at ? Theme.onAccent : (i < at ? Theme.accent : Theme.inkDim))
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(Capsule().fill(i == at ? Theme.accent : Theme.well))
@@ -358,6 +413,7 @@ struct ArchiveView: View {
     @State private var dropTargeted = false
     @State private var copied: Int?
     @State private var copying = false
+    @Environment(\.undoManager) private var undo
 
     var body: some View {
         VStack(spacing: 0) {
@@ -374,8 +430,8 @@ struct ArchiveView: View {
                     #endif
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(RoundedRectangle(cornerRadius: 18).fill(dropTargeted ? Theme.accent.opacity(0.08) : Theme.well.opacity(0.4)))
-                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(dropTargeted ? Theme.accent : Theme.hairline, style: StrokeStyle(lineWidth: 2, dash: [9, 7])))
+                .background(RoundedRectangle(cornerRadius: Theme.crLarge).fill(dropTargeted ? Theme.accent.opacity(0.08) : Theme.well.opacity(0.4)))
+                .overlay(RoundedRectangle(cornerRadius: Theme.crLarge).strokeBorder(dropTargeted ? Theme.accent : Theme.hairline, style: StrokeStyle(lineWidth: 2, dash: [9, 7])))
                 .padding(28)
                 .contentShape(Rectangle())
                 .onTapGesture { NotificationCenter.default.post(name: .archiveImport, object: nil) }
@@ -384,7 +440,10 @@ struct ArchiveView: View {
                 ArchiveItemList(items: store.items, chosen: $picked, ticking: true, trailing: AnyView(
                     Button { NotificationCenter.default.post(name: .archiveImport, object: nil) } label: { Label("Import", systemImage: "square.and.arrow.down") }
                         .buttonStyle(EosKeyGrand()).fixedSize()
-                )) { i in store.items.removeAll { $0.id == i.id }; picked.remove(i.id) }
+                )) { i in
+                    undo?.remember("Delete From Archive", on: store, was: store.items, now: { store.items }, apply: { store.items = $0 })
+                    store.items.removeAll { $0.id == i.id }; picked.remove(i.id)
+                }
                 Divider().overlay(Theme.hairline)
                 HStack {
                     Text(copied.map { "\($0) Copied to the Show" } ?? "\(picked.count) Chosen").foregroundStyle(Theme.inkDim)
@@ -398,18 +457,21 @@ struct ArchiveView: View {
         .sheet(isPresented: $copying) {
             CopyToShowWizard(given: store.items.filter { picked.contains($0.id) }) { n in copied = n; picked = [] }.environmentObject(m)
         }
-        .overlay { if dropTargeted && !store.items.isEmpty { RoundedRectangle(cornerRadius: 12).stroke(Theme.accent, lineWidth: 3).padding(6).allowsHitTesting(false) } }
+        .overlay { if dropTargeted && !store.items.isEmpty { RoundedRectangle(cornerRadius: Theme.crCard).stroke(Theme.accent, lineWidth: 3).padding(6).allowsHitTesting(false) } }
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
             guard let p = providers.first else { return false }
             _ = p.loadObject(ofClass: URL.self) { url, _ in
                 guard let url else { return }
                 DispatchQueue.main.async {
-                    do {
-                        let items = try ArchiveStore.read(url: url)
-                        if items.isEmpty { m.setStatus("Nothing to archive in \(url.lastPathComponent)", error: true); return }
-                        ArchiveStore.pending = (items, url.lastPathComponent)
-                        NotificationCenter.default.post(name: .archiveImport, object: nil)
-                    } catch { m.setStatus("Couldn't read \(url.lastPathComponent): \(error.localizedDescription)", error: true) }
+                    // Read in the background, as the wizard does, then hand the records to the wizard.
+                    Task {
+                        do {
+                            let items = try await Task.detached(priority: .userInitiated) { try ArchiveStore.read(url: url) }.value
+                            if items.isEmpty { m.setStatus("Nothing to archive in \(url.lastPathComponent)", error: true); return }
+                            ArchiveStore.pending = (items, url.lastPathComponent)
+                            NotificationCenter.default.post(name: .archiveImport, object: nil)
+                        } catch { m.setStatus("Couldn't read \(url.lastPathComponent): \(error.localizedDescription) Check it is an Eos ASCII, a show or an archive file.", error: true) }
+                    }
                 }
             }
             return true
@@ -428,6 +490,9 @@ struct ArchiveImportWizard: View {
     @State private var chosen: Set<UUID> = []
     @State private var picking: Source?
     @State private var fileName = ""
+    @State private var known: Set<UUID> = []
+    @State private var loading = false
+    @State private var adding = false
 
     enum Source: Identifiable { case ascii, file; var id: Int { hashValue } }
 
@@ -448,7 +513,7 @@ struct ArchiveImportWizard: View {
             Group {
                 switch step {
                 case 0: sourceStep
-                case 1: ArchiveItemList(items: found, chosen: $chosen, known: { store.isKnown($0) })
+                case 1: ArchiveItemList(items: found, chosen: $chosen, known: { known.contains($0.id) })
                 default: reviewStep
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -461,18 +526,23 @@ struct ArchiveImportWizard: View {
                 if step == 1 { Button { step = 2 } label: { Text("Next").frame(width: 130) }.buttonStyle(EosKeyPrimary()).disabled(chosen.isEmpty).keyboardShortcut(.defaultAction).fixedSize() }
                 if step == 2 {
                     Button {
-                        let n = store.add(found.filter { chosen.contains($0.id) })
-                        m.setStatus("Archived \(n) item\(n == 1 ? "" : "s")")
-                        dismiss()
-                    } label: { Text("Add to Archive").frame(width: 130) }.buttonStyle(EosKeyPrimary()).keyboardShortcut(.defaultAction).fixedSize()
+                        adding = true
+                        let picked = found.filter { chosen.contains($0.id) }
+                        Task {
+                            let n = await store.addInBackground(picked)
+                            m.setStatus("Archived \(n) item\(n == 1 ? "" : "s")")
+                            dismiss()
+                        }
+                    } label: { Text(adding ? "Adding…" : "Add to Archive").frame(width: 130) }.buttonStyle(EosKeyPrimary()).keyboardShortcut(.defaultAction).fixedSize().disabled(adding)
                 }
             }.padding(16)
         }
         .frame(width: 860, height: 620).background(Theme.bg).appearance()
+        .overlay { if loading { ZStack { Color.black.opacity(0.35); ProgressView("Reading…").padding(24).background(RoundedRectangle(cornerRadius: Theme.crCard).fill(Theme.panel)) } } }
         .fileImporter(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }), allowedContentTypes: types) { r in read(r) }
         .onAppear {
             // A file dropped on the Archive page opens the wizard already read, at the choose step.
-            if let p = ArchiveStore.pending { found = p.items; fileName = p.name; chosen = []; step = 1; ArchiveStore.pending = nil }
+            if let p = ArchiveStore.pending { ArchiveStore.pending = nil; show(p.items, name: p.name) }
         }
     }
 
@@ -483,12 +553,12 @@ struct ArchiveImportWizard: View {
         }.padding(24).frame(maxWidth: 520)
     }
 
-    private func sourceRow(_ title: String, _ detail: String, _ s: Source) -> some View {
+    private func sourceRow(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, _ s: Source) -> some View {
         Button { picking = s } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 13, weight: .semibold))
-                    Text(detail).font(.system(size: 11)).foregroundStyle(Theme.inkDim)
+                    Text(title).font(.system(size: Theme.fLabel, weight: .semibold))
+                    Text(detail).font(.system(size: Theme.fSmall)).foregroundStyle(Theme.inkDim)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(Theme.inkFaint)
@@ -498,28 +568,40 @@ struct ArchiveImportWizard: View {
         }.buttonStyle(.plain)
     }
 
+    private func show(_ items: [ArchiveItem], name: String) {
+        loading = true
+        let current = store.items
+        Task {
+            let k = await Task.detached(priority: .userInitiated) { ArchiveStore.knownIDs(items, in: current) }.value
+            found = items; fileName = name; known = k
+            chosen = []; step = 1; loading = false
+        }
+    }
+
     private func read(_ r: Result<URL, Error>) {
         guard case .success(let url) = r else { return }
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let items = try ArchiveStore.read(url: url)
-            if items.isEmpty { m.setStatus("Nothing to archive in \(url.lastPathComponent)", error: true); return }
-            found = items; fileName = url.lastPathComponent
-            chosen = []; step = 1
-        } catch { m.setStatus("Couldn't read \(url.lastPathComponent): \(error.localizedDescription)", error: true) }
+        loading = true
+        Task {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let items = try await Task.detached(priority: .userInitiated) { try ArchiveStore.read(url: url) }.value
+                if items.isEmpty { m.setStatus("Nothing to archive in \(url.lastPathComponent)", error: true); loading = false; return }
+                show(items, name: url.lastPathComponent)
+            } catch { loading = false; m.setStatus("Couldn't read \(url.lastPathComponent): \(error.localizedDescription) Check it is an Eos ASCII, a show or an archive file.", error: true) }
+        }
     }
 
     private var reviewStep: some View {
         let picked = found.filter { chosen.contains($0.id) }
         return VStack(alignment: .leading, spacing: 8) {
-            Text(fileName).font(.system(size: 12)).foregroundStyle(Theme.inkDim)
+            Text(fileName).font(.system(size: Theme.fBody)).foregroundStyle(Theme.inkDim)
             ForEach(ArchiveKind.allCases) { k in
                 let n = picked.filter { $0.kind == k }.count
-                if n > 0 { HStack { Text(k.title); Spacer(); Text("\(n)").foregroundStyle(Theme.inkDim) }.font(.system(size: 13)) }
+                if n > 0 { HStack { Text(k.title); Spacer(); Text("\(n)").foregroundStyle(Theme.inkDim) }.font(.system(size: Theme.fLabel)) }
             }
             Divider().overlay(Theme.hairline)
-            HStack { Text("Total").fontWeight(.semibold); Spacer(); Text("\(picked.count)") }.font(.system(size: 13))
+            HStack { Text("Total").fontWeight(.semibold); Spacer(); Text("\(picked.count)") }.font(.system(size: Theme.fLabel))
         }.padding(24).frame(maxWidth: 420).frame(maxHeight: .infinity, alignment: .top)
     }
 }
@@ -574,12 +656,12 @@ struct ArchiveExportWizard: View {
             .background(RoundedRectangle(cornerRadius: Theme.crCard).fill(Theme.panel))
             .overlay(RoundedRectangle(cornerRadius: Theme.crCard).stroke(Theme.hairline, lineWidth: 1))
             if ascii {
-                Text("Start At").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.inkDim)
+                Text("Start At").font(.system(size: Theme.fBody, weight: .semibold)).foregroundStyle(Theme.inkDim)
                 VStack(spacing: 0) {
                     ForEach(ArchiveKind.allCases.filter { k in picked.contains { $0.kind == k } }) { k in
                         let lowest = picked.filter { $0.kind == k }.compactMap { Double($0.number) }.min() ?? 0
                         HStack {
-                            Text(k.title).font(.system(size: 13))
+                            Text(k.title).font(.system(size: Theme.fLabel))
                             Spacer()
                             TextField("Keep \(Int(lowest))", value: Binding(get: { starts[k] ?? nil }, set: { starts[k] = $0 }), format: .number.grouping(.never))
                                 .textFieldStyle(.roundedBorder).frame(width: 100).multilineTextAlignment(.trailing)
@@ -593,13 +675,13 @@ struct ArchiveExportWizard: View {
         }.padding(24).frame(maxWidth: 520)
     }
 
-    private func choiceRow(_ title: String, _ detail: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+    private func choiceRow(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? Theme.accent : Theme.inkFaint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 13))
-                    Text(detail).font(.system(size: 11)).foregroundStyle(Theme.inkDim)
+                    Text(title).font(.system(size: Theme.fLabel))
+                    Text(detail).font(.system(size: Theme.fSmall)).foregroundStyle(Theme.inkDim)
                 }
                 Spacer()
             }.padding(14).contentShape(Rectangle())
@@ -617,18 +699,20 @@ struct ArchiveExportWizard: View {
                         Text(k.title)
                         Spacer()
                         Text(s != nil && low != nil ? "\(list.count), from \(s!)" : "\(list.count)").foregroundStyle(Theme.inkDim)
-                    }.font(.system(size: 13))
+                    }.font(.system(size: Theme.fLabel))
                 }
             }
             Divider().overlay(Theme.hairline)
-            HStack { Text("Total").fontWeight(.semibold); Spacer(); Text("\(picked.count)") }.font(.system(size: 13))
+            HStack { Text("Total").fontWeight(.semibold); Spacer(); Text("\(picked.count)") }.font(.system(size: Theme.fLabel))
         }.padding(24).frame(maxWidth: 420).frame(maxHeight: .infinity, alignment: .top)
     }
 
     private func export() {
         if ascii {
             let text = (ArchiveStore.header + ArchiveStore.records(of: picked, starts: starts.compactMapValues { $0 })).joined(separator: "\n")
-            m.save(text, name: "\(m.baseName)_archive.asc", type: UTType(filenameExtension: "asc") ?? .plainText)
+            let names: [ArchiveKind: String] = [.macro: "Macros", .color: "Color Palette", .beam: "Beam Palette", .intensity: "Intensity Palette", .focus: "Focus Palette", .preset: "Presets", .cue: "Cues"]
+            m.save(text, name: "\(m.baseName)_Archive.asc", type: UTType(filenameExtension: "asc") ?? .plainText,
+                   imports: ArchiveKind.allCases.filter { k in picked.contains { $0.kind == k } }.compactMap { names[$0] })
         } else {
             let data = try? store.bundleData(picked)
             Dialog.save(name: "\(m.baseName) Archive.gppa", types: [.gppArchive]) { url in
@@ -656,7 +740,7 @@ struct CopyToShowWizard: View {
     @State private var starts: [ArchiveKind: String] = [:]
     @State private var clash: ArchiveStore.Clash = .skip
 
-    private var kinds: [ArchiveKind] { ArchiveKind.allCases.filter { k in items.contains { $0.kind == k } } }
+    private var kinds: [ArchiveKind] { ArchiveKind.allCases.filter { k in k != .cue && items.contains { $0.kind == k } } }
     private var rows: [ArchiveStore.Row] {
         var s: [ArchiveKind: Int] = [:]
         for (k, v) in starts { if let n = Int(v.trimmingCharacters(in: .whitespaces)) { s[k] = n } }
@@ -709,11 +793,11 @@ struct CopyToShowWizard: View {
                             ForEach(rows) { r in
                                 let t = text(r)
                                 HStack(spacing: 10) {
-                                    Text("\(r.number)").font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.inkDim).frame(width: 64, alignment: .trailing)
-                                    Text(r.item.label.isEmpty ? "Untitled" : r.item.label).font(.system(size: 12)).lineLimit(1)
+                                    Text("\(r.number)").font(.system(size: Theme.fBody).monospacedDigit()).foregroundStyle(Theme.inkDim).frame(width: 64, alignment: .trailing)
+                                    Text(r.item.label.isEmpty ? "Untitled" : r.item.label).font(.system(size: Theme.fBody)).lineLimit(1)
                                     Spacer()
-                                    Text(r.item.kind.title).font(.system(size: 11)).foregroundStyle(Theme.inkFaint)
-                                    Text(t.0).font(.system(size: 11)).foregroundStyle(t.1).frame(width: 220, alignment: .trailing)
+                                    Text(r.item.kind.title).font(.system(size: Theme.fSmall)).foregroundStyle(Theme.inkFaint)
+                                    Text(t.0).font(.system(size: Theme.fSmall)).foregroundStyle(t.1).frame(width: 220, alignment: .trailing)
                                 }.padding(.horizontal, 16).padding(.vertical, 5).opacity(r.copies ? 1 : 0.6)
                             }
                         }.padding(.vertical, 6)
