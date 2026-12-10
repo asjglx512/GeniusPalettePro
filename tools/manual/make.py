@@ -10,17 +10,17 @@ P = []  # pages
 P.append(
 '<p>Genius Palette Pro builds Colour and Beam palettes for every fixture in your show, numbers them for you, and exports them to an Eos console. It uses the Eos fixture library, with GDTF as a backup.</p>'
 + h(1, "Load The Eos Fixture Library")
-+ '<p>Do this once. Genius Palette Pro reads fixture personalities and colour calibration from the Eos fixture library zip that ETC publishes. Leave the file zipped.</p>'
++ '<p>Do this once. Genius Palette Pro reads fixture personalities and color calibration data from the Eos fixture library zip that ETC publishes. Leave the file zipped.</p>'
 + li(["On the start screen, click <b>Load Library</b>, or <b>Load Eos Fixture Library</b> on a blank window.",
       "Or open Settings (⌘,), choose <b>Eos Library</b> and click <b>Choose Library Zip</b>.",
-      "The page then shows the file, version, number of fixture personalities and colour calibration records.",
+      "The page then shows the file, version, number of fixture personalities and color calibration records.",
       "When ETC publishes a newer library, click <b>Update From a Newer Zip</b>. <b>Remove</b> clears it."])
 + h(2, "Add Your Fixtures")
 + '<div class="side"><div><p>Click <b>Add Fixture to Show</b> at the bottom of the sidebar to pick from the library. Fixtures from the Eos library show an <b>EOS</b> badge. Fixtures from GDTF show a <b>GDTF</b> badge.</p>'
 + li(["Use the Eos library first. Use GDTF when a fixture is missing.",
       "Sign in to GDTF Share to download fixtures straight into the app.",
       "Use <b>Search Fixtures</b> to find a fixture already in the show.",
-      "Fixtures with Eos colour calibration carry a small calibration mark beside the name, in the sidebar and in Patch Overview."])
+      "A small mark beside a fixture's name, in the sidebar and in Patch Overview, means the Eos library has color calibration data for it. Gel colors are worked out from that data and published Lee, Rosco and Gam data, so check them on the rig."])
 + '</div><img src="start.jpg" style="width:150px"></div>')
 
 P.append(
@@ -113,7 +113,7 @@ P.append(
 P.append(
  h(15, "Patch Overview")
 + '<p>Select <b>Patch Overview</b> under Tools to see every fixture type, channel and DMX address in one place.</p>'
-+ li(["The type list shows each type's channels, units, DMX footprint, universe and address, where it ends and the next free address. Types with Eos colour calibration carry the calibration mark.",
++ li(["The type list shows each type's channels, units, DMX footprint, universe and address, where it ends and the next free address. Types with Eos color calibration data carry the calibration mark.",
       "Type the universe and address into a row, or drag across the channels to patch them. Type <b>/</b> after the universe to move to the address, as on the console: <b>1</b>, <b>/</b>, <b>211</b>.",
       "In channel boxes, <b>T</b> means thru: <b>11t20</b> becomes 11-20.",
       "The <b>DMX Addresses</b> grid shows one universe at a time. Use the arrows or type a universe number between them. Each fixture's first address has a bold outline, and any overlap is flagged.",
