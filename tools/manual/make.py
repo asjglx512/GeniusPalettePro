@@ -11,7 +11,7 @@ P.append(
 '<p>Genius Palette Pro builds Colour and Beam palettes for every fixture in your show, numbers them for you, and exports them to an Eos console. It uses the Eos fixture library, with GDTF as a backup.</p>'
 + h(1, "Load The Eos Fixture Library")
 + '<p>Do this once. Genius Palette Pro reads fixture personalities and color calibration data from the Eos fixture library zip that ETC publishes. Leave the file zipped.</p>'
-+ li(["On the start screen, click <b>Load Library</b>, or <b>Load Eos Fixture Library</b> on a blank window.",
++ li(["On the start screen, or on a blank window, click <b>Load Eos Fixture Library</b>.",
       "Or open Settings (⌘,), choose <b>Eos Library</b> and click <b>Choose Library Zip</b>.",
       "The page then shows the file, version, number of fixture personalities and color calibration records.",
       "When ETC publishes a newer library, click <b>Update From a Newer Zip</b>. <b>Remove</b> clears it."])
