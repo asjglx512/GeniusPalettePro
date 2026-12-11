@@ -26,7 +26,6 @@ P.append(
 P.append(
  h(3, "Add Fixtures From GDTF Share")
 + '<p>GDTF Share is the online library of GDTF fixture files from manufacturers and the lighting community. Use it when a fixture is not in the Eos library. You need a GDTF Share account. The sign-in card has a Create an Account link.</p>'
-+ note("<b>Beta.</b> GDTF Share is a beta feature. If you cannot see GDTF Share in Settings, open the About window, click Beta and switch on GDTF Share.")
 + '<h3>Download Fixtures</h3>'
 + li(["Open Settings (⌘,) and choose <b>GDTF Share</b>. Enter your User Name and Password and click <b>Sign In</b>. Tick <b>Stay Signed In</b> to skip this next time.",
       "Type in <b>Search Manufacturers</b> to narrow the list. <b>Manufacturer Files Only</b> hides community uploads.",
