@@ -44,7 +44,7 @@ P.append(
 + li(["<b>Color</b> lists every colour palette for the show, built from each fixture's colour wheels, mixes, gels and CTO.",
       "<b>Beam</b> lists focus, zoom, iris, frost and gobo palettes, with gobo pictures.",
       "<b>Preview</b> shows the finished palette numbers, laid out as they will appear on the console."])
-+ fig("preview.jpg", "The Preview tab: 1,446 palettes numbered from 5000.")
++ fig("whole.jpg", "Whole Show: the Color and Beam tabs, with Preview beside them.", "w55")
 + h(5, "Work On One Fixture")
 + '<p>Click a fixture in the sidebar to see only its palettes. The header shows the fixture and its manufacturer.</p>'
 + li(["Use the Color and Beam tabs, then the groups beneath them, such as Color Wheel, Color Mixes, CTO and Gel Colors. Each group shows how many palettes are ticked.",
@@ -54,6 +54,7 @@ P.append(
 + '<p>Choose how palettes are numbered with the buttons beside the grid.</p>'
 + li(["Pick <b>Flexi</b> or <b>Jump To</b> numbering. <b>Reset</b> returns to the defaults.",
       "Clashes with existing numbers are found and moved clear."])
++ fig("prev.jpg", "The Preview tab, with Flexi and Jump To beside the numbered grid.", "w55")
 + h(7, "Export")
 + '<p>Click <b>Export Show</b> at the bottom right to write the palettes as an Eos ASCII file, ready to load on the console.</p>')
 
@@ -100,7 +101,7 @@ P.append(
 + '<p>The Beam tab builds a palette for each beam function a fixture has. Each shows its pictures, names and numbers.</p>'
 + li(["Gobos are named from the Eos library, with a picture where one exists.",
       "Focus, Zoom, Iris and Frost are stepped in even percentages."])
-+ fig("beam.jpg", "Beam palettes for the Demo show, here the Zoom group in ten percent steps.", "w55")
++ fig("beam.jpg", "Beam palettes for one fixture, here the Shutters group in ten percent steps.", "w55")
 + h(14, "Macros")
 + '<p>Select <b>Macros</b> under Tools. Every macro sits on a numbered grid, 200 slots to a page, in blocks of five like the console.</p>'
 + li(["Click an empty slot to select it, and <b>double-click</b> it to make a new macro. Edit the label, mode and contents at the bottom.",
