@@ -1,7 +1,10 @@
 import html, sys
 def li(items): return "<ul>" + "".join(f"<li>{i}</li>" for i in items) + "</ul>"
 def ol(items): return "<ol>" + "".join(f"<li>{i}</li>" for i in items) + "</ol>"
-def h(n, t): return f'<h2><span class="n">{n}</span>{t}</h2>'
+sections = []
+def h(t):
+    sections.append(t)
+    return f'<h2><span class="n">{len(sections)}</span>{t}</h2>'
 def fig(src, cap, cls=""): return f'<figure class="{cls}"><img src="{src}"><figcaption>{cap}</figcaption></figure>'
 def note(t): return f'<div class="note">{t}</div>'
 
@@ -9,22 +12,23 @@ P = []  # pages
 
 P.append(
 '<p>Genius Palette Pro builds Colour and Beam palettes for every fixture in your show, numbers them for you, and exports them to an Eos console. It uses the Eos fixture library, with GDTF as a backup.</p>'
-+ h(1, "Load The Eos Fixture Library")
++ h("Load The Eos Fixture Library")
 + '<p>Do this once. Genius Palette Pro reads fixture personalities and color calibration data from the Eos fixture library zip that ETC publishes. Leave the file zipped.</p>'
 + li(["On the start screen, or on a blank window, click <b>Load Eos Fixture Library</b>.",
       "Or open Settings (⌘,), choose <b>Eos Library</b> and click <b>Choose Library Zip</b>.",
       "The page then shows the file, version, number of fixture personalities and color calibration records.",
       "When ETC publishes a newer library, click <b>Update From a Newer Zip</b>. <b>Remove</b> clears it."])
-+ h(2, "Add Your Fixtures")
++ h("Add Your Fixtures")
 + '<div class="side"><div><p>Click <b>Add Fixture to Show</b> at the bottom of the sidebar to pick from the library. Fixtures from the Eos library show an <b>EOS</b> badge. Fixtures from GDTF show a <b>GDTF</b> badge.</p>'
 + li(["Use the Eos library first. Use GDTF when a fixture is missing.",
+      "Fixtures your venue has made or edited can be taken from a show file (see Fixtures From A Show File).",
       "Sign in to GDTF Share to download fixtures straight into the app.",
       "Use <b>Search Fixtures</b> to find a fixture already in the show.",
-      "A small mark beside a fixture's name, in the sidebar and in Patch Overview, means the Eos library has color calibration data for it. Gel colors are worked out from that data and published Lee, Rosco and Gam data, so check them on the rig."])
+      "A small mark beside a fixture's name, in the sidebar and in Patch Overview, means there is Eos color calibration data for it. Gel colors are worked out from that data and published Lee, Rosco and Gam data, so check them on the rig."])
 + '</div><img src="start.jpg" style="width:150px"></div>')
 
 P.append(
- h(3, "Add Fixtures From GDTF Share")
+ h("Add Fixtures From GDTF Share")
 + '<p>GDTF Share is the online library of GDTF fixture files from manufacturers and the lighting community. Use it when a fixture is not in the Eos library. You need a GDTF Share account. The sign-in card has a Create an Account link.</p>'
 + '<h3>Download Fixtures</h3>'
 + li(["Open Settings (⌘,) and choose <b>GDTF Share</b>. Enter your User Name and Password and click <b>Sign In</b>. Tick <b>Stay Signed In</b> to skip this next time.",
@@ -38,27 +42,49 @@ P.append(
       "Have a GDTF file already? Choose <b>From a GDTF File</b> instead."]) + '</div><img src="add.jpg" style="width:230px"></div>')
 
 P.append(
- h(4, "Whole Show")
+ h("Whole Show")
 + '<p>Select <b>Whole Show</b> in the sidebar. Three tabs sit at the top:</p>'
 + li(["<b>Color</b> lists every colour palette for the show, built from each fixture's colour wheels, mixes, gels and CTO.",
       "<b>Beam</b> lists focus, zoom, iris, frost and gobo palettes, with gobo pictures.",
       "<b>Preview</b> shows the finished palette numbers, laid out as they will appear on the console."])
-+ fig("whole.jpg", "Whole Show: the Color and Beam tabs, with Preview beside them.", "w55")
-+ h(5, "Work On One Fixture")
++ fig("whole.jpg", "Whole Show: the Color and Beam tabs, with Preview beside them.", "w48")
++ h("Work On One Fixture")
 + '<p>Click a fixture in the sidebar to see only its palettes. The header shows the fixture and its manufacturer.</p>'
 + li(["Use the Color and Beam tabs, then the groups beneath them, such as Color Wheel, Color Mixes, CTO and Gel Colors. Each group shows how many palettes are ticked.",
-      "Untick any palette you do not need. The total at the top right updates, and a red note appears if two palettes share a number.",
+      "Click a palette to see what it sets, in the panel on the right. This does not tick or untick it.",
+      "Untick any palette you do not need, with the tick in its corner. The total at the top right updates, and a red note appears if two palettes share a number.",
       "Click <b>Export Fixture</b> to export just this fixture."])
-+ h(6, "Numbering")
++ h("Numbering")
 + '<p>Choose how palettes are numbered with the buttons beside the grid.</p>'
 + li(["Pick <b>Flexi</b> or <b>Jump To</b> numbering. <b>Reset</b> returns to the defaults.",
       "Clashes with existing numbers are found and moved clear."])
-+ fig("prev.jpg", "The Preview tab, with Flexi and Jump To beside the numbered grid.", "w55")
-+ h(7, "Export")
++ fig("prev.jpg", "The Preview tab, with Flexi and Jump To beside the numbered grid.", "w48")
++ h("Export")
 + '<p>Click <b>Export Show</b> at the bottom right to write the palettes as an Eos ASCII file, ready to load on the console.</p>')
 
 P.append(
- h(8, "Rig Check: The Process")
+ h("Fixtures From A Show File")
++ '<p>A fixture taken from an Eos ASCII show file keeps the show\'s own parameters and addressing, including fixtures your venue has made or edited.</p>'
++ ol(["Click <b>Add Fixture to Show</b>, choose <b>From the Eos Library</b>, then click <b>From Show</b>. Pick the ASCII file if asked.",
+      "Tick the fixtures you want, or <b>Select All</b>, and click <b>Add to Show</b>."])
++ li(["Only fixtures are read from the file. Your palettes are not changed.",
+      "The venue\'s own fixtures carry a <b>CUSTOM</b> badge.",
+      "Eos leaves gobo, color and animation wheel slots out of an ASCII file, so these come from the Eos library\'s copy of the fixture. Gobos you have swapped in the venue show the library\'s names and pictures."])
++ h("Whites And Color Mixes")
++ '<p>An LED fixture can make white in more than one way, so each gets its own palette.</p>'
++ li(["<b>White</b> turns every emitter on.",
+      "<b>RGB White</b> mixes white from red, green and blue only, where the fixture has other emitters as well.",
+      "<b>White Chip</b>, <b>Cool White</b> or <b>Warm White</b> turns on that chip alone."])
++ h("Display Names")
++ '<p>Give a parameter or a palette your own name, such as Cold White for a white chip. Double-click a palette on a fixture\'s page, or fill in <b>Display Name</b> in the fixture\'s properties (double-click it in the sidebar). The new name is shown in the app only. Exports keep the real names.</p>'
++ h("Templates")
++ '<p>A template keeps your setup, including which palettes are ticked, the numbering and the screen layout, ready for the next show.</p>'
++ li(["In Settings (⌘,), choose <b>Templates</b> and click <b>Save Current Setup</b>. <b>Apply</b> uses a template on the show you have open.",
+      "To start every new show from one, choose it in the template menu on the start screen, or click <b>Set as Default</b> in Settings."])
+)
+
+P.append(
+ h("Rig Check: The Process")
 + '<p>A rig check is a cue list for each fixture type that steps through its colour, beam and focus so you can test every fixture before the show. You build one cue list per fixture type. Select <b>Rig Check</b> under Tools to start.</p>'
 + ol(["<b>Pick a fixture type.</b> Click a fixture in the sidebar, or open Rig Check first and then click one. Either way you land on that fixture's rig check. Each type also has a tab above the cue grid, showing how many cues it has. A green dot on a tab means its channels are set.",
       "<b>Enter its channels.</b> Type them in the Channels box, for example <b>1-50, 61</b>. Type <b>T</b> for thru, as on the Eos software: <b>1t10</b> becomes 1-10. A type with an orange dot has no channels yet and is left out of the export until you add them.",
@@ -72,36 +98,38 @@ P.append(
 )
 
 P.append(
- h(9, "Picking Several At Once")
+ h("Picking Several At Once")
 + '<p>You do not need to drag palettes and presets one at a time. In the palette tabs and on the preset cards:</p>'
 + li(["<b>Command-click</b> picks or unpicks one tile. A picked tile gets a white and black ring.",
       "<b>Shift-click</b> (or Shift and Command together) picks every tile from the last one you clicked to this one.",
       "<b>Drag</b> any picked tile into the cue grid and all of them arrive together, in order.",
       "<b>Click a picked tile again</b> to put it down, or click an empty part of the page to put them all down."])
 + '<p>Preset ranges stay within one group, so a range never runs across, say, Focus into Intensity.</p>'
-+ h(10, "Auto Rig Check")
++ h("Lamp Commands")
++ '<p>For a fixture with commands in the Eos library, such as a reset or a fan mode, drag <b>Command</b> into the cue grid and choose one. It becomes two cues: the command, held as long as the fixture needs, then a release that sends the control channel back to home. Try a command on one fixture before you rely on it.</p>'
++ h("Auto Rig Check")
 + '<div class="side"><div><p>Click <b>Auto Rig Check</b> to build the whole list for one fixture.</p>'
 + li(["Pick a size: <b>Quick</b>, <b>Standard</b> or <b>Full</b>.",
       "Step through Intensity, Position, Colour and Beam and tick the cues you want.",
       "On Review, set Cue Link to <b>Follow</b>, <b>Manual</b> or <b>Hang</b>.",
       "Click <b>Build Rig Check</b>. Cues already in the list are replaced."])
 + '<p>Every cue can be refined afterwards in the Cue List.</p></div><img src="auto.jpg" style="width:290px"></div>'
-+ h(11, "Cue List Window")
++ h("Cue List Window")
 + '<div class="side"><div><p>Click <b>Cue List Window</b> to see the rig check as an Eos-style cue list.</p>'
 + li(["Set <b>Cue List</b> and <b>First Cue</b> numbers, and choose <b>Auto Intensity</b> or <b>Link Each List to the Next</b>.",
       "Set time and Follow, Manual or Hang for <b>All Cues</b>, or edit any single cue.",
       "Edit labels in the Label column. <b>Clear List</b> empties the list."])
 + '</div><img src="cuelist.jpg" style="width:300px"></div>'
-+ h(12, "Reference Pages")
++ h("Reference Pages")
 + '<p>Under Reference in the sidebar: Presets, Focus Palettes, Intensity Palettes, Color Palettes and Beam Palettes. These are the pages you build a rig check from. Export any page on its own.</p>')
 
 P.append(
- h(13, "Beam Palettes")
+ h("Beam Palettes")
 + '<p>The Beam tab builds a palette for each beam function a fixture has. Each shows its pictures, names and numbers.</p>'
 + li(["Gobos are named from the Eos library, with a picture where one exists.",
       "Focus, Zoom, Iris and Frost are stepped in even percentages."])
 + fig("beam.jpg", "Beam palettes for one fixture, here the Shutters group in ten percent steps.", "w55")
-+ h(14, "Macros")
++ h("Macros")
 + '<p>Select <b>Macros</b> under Tools. Every macro sits on a numbered grid, 200 slots to a page, in blocks of five like the console.</p>'
 + li(["Click an empty slot to select it, and <b>double-click</b> it to make a new macro. Edit the label, mode and contents at the bottom.",
       "<b>Flexi</b> keeps the numbers tidy and <b>Jump To</b> starts each range where you choose. The arrows beside them move between pages.",
@@ -111,7 +139,7 @@ P.append(
 )
 
 P.append(
- h(15, "Patch Overview")
+ h("Patch Overview")
 + '<p>Select <b>Patch Overview</b> under Tools to see every fixture type, channel and DMX address in one place.</p>'
 + li(["The type list shows each type's channels, units, DMX footprint, universe and address, where it ends and the next free address. Types with Eos color calibration data carry the calibration mark.",
       "Type the universe and address into a row, or drag across the channels to patch them. Type <b>/</b> after the universe to move to the address, as on the console: <b>1</b>, <b>/</b>, <b>211</b>.",
@@ -119,9 +147,9 @@ P.append(
       "The <b>DMX Addresses</b> grid shows one universe at a time. Use the arrows or type a universe number between them. Each fixture's first address has a bold outline, and any overlap is flagged.",
       "Click a fixture in the sidebar and its channels and addresses are highlighted."])
 + fig("patch.jpg", "Patch Overview: types and channels above, the universe grid below.")
-+ h(16, "Archive")
++ h("Archive")
 + '<p>The Archive keeps macros and reference palettes so you can reuse them in every show.</p>'
-+ li(["Click <b>Import</b>, or drop a file on the drop zone.",
++ li(["Click <b>Import</b>, or drop a file on the drop zone. A show file can also bring in fixtures: tick the ones you want.",
       "Tick the items you want and click <b>Copy to Show</b>."])
 + note("<b>Tip.</b> Build the show once, check it in Preview, then export the show and the rig check together. Load the file on the console with the Eos ASCII import.")
 + '<h2 class="plain">Keeping In Touch</h2><p>Website: www.geniuspalette.app</p>'
@@ -143,7 +171,7 @@ h2 .n{background:#e8920c;color:#fff;border-radius:50%;width:21px;height:21px;dis
 h2.plain{margin-top:20px}h3{font-size:13.5px;margin:12px 0 4px}
 p{margin:5px 0}ul,ol{margin:5px 0;padding-left:20px}li{margin:3px 0}
 ul li::marker{color:#e8920c}
-figure{margin:10px 0}figure img{width:100%;border:1px solid #ddd;border-radius:4px;display:block}figure.w70{width:70%}figure.w55{width:55%}figure.w75{width:75%}
+figure{margin:10px 0}figure img{width:100%;border:1px solid #ddd;border-radius:4px;display:block}figure.w70{width:70%}figure.w55{width:55%}figure.w48{width:48%}figure.w75{width:75%}
 figcaption{color:#777;font-size:10.5px;margin-top:4px}
 .side{display:flex;gap:18px;align-items:flex-start}.side>div{flex:1}.side img{border:1px solid #ddd;border-radius:4px;flex:none}
 .note{background:#fdf3e3;border-left:3px solid #e8920c;padding:7px 11px;margin:8px 0;border-radius:2px}
