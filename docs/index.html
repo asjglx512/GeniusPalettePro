@@ -40,9 +40,8 @@ h1 em{font-style:normal;color:#d98200}
 .plat i{font-style:normal;font-size:13px;color:#6e6e73}
 .plat:not(.on) i{color:#86868b}
 .note{margin-top:14px;font-size:14px;color:#86868b}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding:30px 0 70px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;padding:30px 0 70px}
 .card{background:#f5f5f7;border:1px solid #e3e3e8;border-radius:14px;padding:26px}
-.w2{grid-column:span 2}
 .card h2{font-size:20px;margin-bottom:8px;color:#1d1d1f}
 .card p{color:#5f6068;font-size:16px}
 .flow{text-align:center;padding:10px 0 70px;color:#5f6068}
@@ -77,7 +76,7 @@ body{background:#ffffff radial-gradient(ellipse 80% 520px at 50% 0,#fff1d9 0,rgb
 .hero img{animation-delay:.05s}.hero h1{animation-delay:.12s}.hero p{animation-delay:.2s}.plats{animation-delay:.28s}
 .grid .card:nth-child(1){animation-delay:.2s}.grid .card:nth-child(2){animation-delay:.26s}.grid .card:nth-child(3){animation-delay:.32s}.grid .card:nth-child(n+4){animation-delay:.38s}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-@media(max-width:820px){.grid{grid-template-columns:1fr}.w2{grid-column:auto}}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
 @media(max-width:600px){h1{font-size:38px}.hero p{font-size:18px}}
 .shot img,.feature img{cursor:zoom-in}
 .lb{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(20,20,28,.82);padding:28px;cursor:zoom-out}
@@ -99,47 +98,37 @@ body{background:#ffffff radial-gradient(ellipse 80% 520px at 50% 0,#fff1d9 0,rgb
 <a class="btn" href="mailto:support@geniuspalette.app?subject=Beta%20Testing">Request Beta Access</a>
 <div class="plats">
 <div class="plat on"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg><span><b>macOS</b><i>Beta Available</i></span></div>
-<div class="plat"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg><span><b>iOS</b><i>Coming Soon</i></span></div>
+<div class="plat"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M11 18.5h2"/></svg><span><b>iPadOS</b><i>Coming Soon</i></span></div>
 </div>
-<div class="note">To register your interest in beta testing, email <a href="mailto:support@geniuspalette.app?subject=Beta%20Testing">support@geniuspalette.app</a>.</div>
+<div class="note">Needs macOS 14 or later, with the Eos fixture library from ETC or GDTF files.<br>To register your interest in beta testing, email <a href="mailto:support@geniuspalette.app?subject=Beta%20Testing">support@geniuspalette.app</a>.</div>
 </section>
 
 <div class="shot"><img src="shot-rig-check.webp" alt="Rig Check in Genius Palette Pro, with a cue grid built for an Ayrton Diablo" width="2000" height="1184"></div>
 <section class="grid">
-<div class="card"><h2>Auto Palettes</h2><p>Color and beam palettes, from gels to zoom, iris and gobos, built for each fixture from its Eos personality. LED fixtures get a white for each way of making it. Click any palette to see what it sets.</p></div>
-<div class="card w2"><h2>Rig Check</h2><p>Build your own from presets and palettes, or let Auto Rig Check do it. Pick Quick, Standard or Full, then refine every cue.</p></div>
 <div class="card"><h2>Export To Eos</h2><p>Export the whole show, a fixture, the rig check, macros or any reference page.</p></div>
-<div class="card"><h2>Eos Library</h2><p>Uses the Eos fixture library, with GDTF as a backup.</p></div>
-<div class="card"><h2>Macros And Presets</h2><p>Keep macros and reference palettes in the Archive and reuse them in every show.</p></div>
-<div class="card"><h2>Fixture Numbering</h2><p>Flexi or Jump To numbering. Clashes are found and moved clear.</p></div>
-<div class="card w2"><h2>From Your Show File</h2><p>Take fixtures straight from an Eos ASCII show, including the ones your venue has made or edited, with their own parameters and addressing.</p></div>
 <div class="card"><h2>Templates</h2><p>Save your numbering, switched-off palette groups and layout, and start new shows from them.</p></div>
 <div class="card"><h2>Your Own Names</h2><p>Show a parameter or palette under your venue's name. Exports keep the real one.</p></div>
-<div class="card"><h2>GDTF Share</h2><p>Sign in and download fixtures straight into the app.</p></div>
-<div class="card"><h2>Copy To Show</h2><p>Pull macros and reference palettes from the Archive into any show.</p></div>
-<div class="card w2"><h2>Cue Grid At A Glance</h2><p>Each tile shows what its cue does: joined items, links, macros, fades and hang. Pick several with Command and Shift, then drag them in together.</p></div>
-<div class="card"><h2>Typed The Eos Way</h2><p>In channel and patch boxes, T means thru and a slash moves from universe to address.</p></div>
-<div class="card w2"><h2>Lamp Commands</h2><p>Drag a reset, fan or other command from the Eos library into a rig check. The release cue is added for you.</p></div>
+<div class="card"><h2>Lamp Commands</h2><p>Drag a reset, fan or other command from the Eos library into a rig check. The release cue is added for you.</p></div>
 </section>
 
 <section class="feature">
-<div class="ftext"><h2>Auto Palettes</h2><p>Color, beam and gel palettes appear as soon as you add a fixture. Gobos come with their pictures, and every wheel slot, effect and shutter step is already there.</p></div>
+<div class="ftext"><h2>Auto Palettes</h2><p>Color and beam palettes appear as soon as you add a fixture, with wheel slots, effects and shutter steps, and gobos shown by their pictures. Pick gels and they get palettes too. LED fixtures get a white for each way of making it. Click any palette to see what it sets.</p></div>
 <img src="shot-beam-palettes.webp" alt="Beam palettes for one fixture, here a gobo wheel with a picture of each gobo" width="2000" height="1184" loading="lazy">
 </section>
 <section class="feature rev">
-<div class="ftext"><h2>Numbered Your Way</h2><p>Flexi keeps the numbers tidy and Jump To starts each range where you choose. Clashes are found and moved clear before you export.</p></div>
+<div class="ftext"><h2>Numbered Your Way</h2><p>Choose where color and beam palette numbers start, or drag a palette to another number. Numbers used twice, or already taken in your show file, are flagged, and one click moves them clear.</p></div>
 <img src="shot-preview-grid.webp" alt="The preview grid for one fixture, numbered by range, with Flexi and Jump To beside it" width="2000" height="1184" loading="lazy">
 </section>
 <section class="feature">
-<div class="ftext"><h2>Auto Rig Check</h2><p>Choose Quick, Standard or Full, then tick exactly what you want, group by group. Set the time and hang for each page and review it before it builds.</p></div>
+<div class="ftext"><h2>Auto Rig Check</h2><p>Choose Quick, Standard or Full, then tick exactly what you want, group by group. Set the time and hang for each page and review it before it builds. Or build your own from presets and palettes.</p></div>
 <img src="shot-auto-rig-check.webp" alt="The Auto Rig Check wizard review step, showing cue counts for intensity, position, colour and beam, with Quick, Standard and Full sizes" width="1758" height="1398" loading="lazy">
 </section>
 <section class="feature rev">
-<div class="ftext"><h2>Cue List For Eos</h2><p>Edit every cue in a familiar cue list. Time boxes sit on the column they control, follow and hang show as F and H, and follow cues indent. Drag to reorder, copy and paste, or untick any cue.</p></div>
+<div class="ftext"><h2>Cue List For Eos</h2><p>Edit every cue in a familiar cue list, with its times, follow and hang. Drag to reorder, copy and paste, or untick any cue.</p></div>
 <img src="shot-cue-list.webp" alt="The Rig Check cue list window, with time boxes, hang markers and cue labels" width="2000" height="1360" loading="lazy">
 </section>
 <section class="feature">
-<div class="ftext"><h2>Macros On A Grid</h2><p>Every macro sits on a numbered grid, 200 to a page, in groups of five like the console. Flexi packs them together, Jump To goes straight to any number, and Delete removes one after a check.</p></div>
+<div class="ftext"><h2>Macros On A Grid</h2><p>Every macro sits on a numbered grid laid out like the console's. Import macros from an Eos ASCII file, keep them with reference palettes in the Archive, and copy them into any show.</p></div>
 <img src="shot-macros.webp" alt="The macro grid, with Flexi and Jump To beside it" width="2000" height="1184" loading="lazy">
 </section>
 <section class="feature rev">
@@ -147,12 +136,12 @@ body{background:#ffffff radial-gradient(ellipse 80% 520px at 50% 0,#fff1d9 0,rgb
 <img src="shot-patch-overview.webp" alt="Patch Overview, with the channel list and a DMX address grid for universe 1" width="2000" height="1184" loading="lazy">
 </section>
 <section class="feature">
-<div class="ftext"><h2>Your Fixtures</h2><p>Add fixtures from the Eos library or from your show file, with GDTF as a backup. A badge marks where a fixture came from, and your venue's own are marked Custom.</p></div>
+<div class="ftext"><h2>Your Fixtures</h2><p>Add fixtures from the Eos library, or straight from your Eos ASCII show file, keeping its parameters and addressing. Your venue's own are marked Custom. For GDTF files, sign in to GDTF Share and download them into the app.</p></div>
 <img class="narrow" src="shot-fixtures.webp" alt="The fixture list, with Custom, Eos and GDTF badges and color calibration marks" width="636" height="720" loading="lazy">
 </section>
 <section class="calib">
 <img src="icon.png" alt="" width="120" height="120" loading="lazy">
-<div><h2>Color From Your Fixture's Own Data</h2><p>Gel colors are worked out from published Lee, Rosco and Gam data and each fixture's color calibration in the Eos library, so palettes are built for the fixture they belong to. Always check them on the rig.</p><div class="dots"><i style="background:#e0483e"></i><i style="background:#7fdc5a"></i><i style="background:#3f5fe8"></i><i style="background:#f1d84a"></i><i style="background:#e063c4"></i><i style="background:#3ccfd8"></i><i style="background:#f29a3c"></i><i style="background:#ffffff"></i><i style="background:#8a5be0"></i></div></div>
+<div><h2>Color From Your Fixture's Own Data</h2><p>The app holds over 900 Lee, Rosco and Gam gels. Their colors are worked out from published gel data and each fixture's color calibration in the Eos library, where it has one. Always check them on the rig.</p><div class="dots"><i style="background:#e0483e"></i><i style="background:#7fdc5a"></i><i style="background:#3f5fe8"></i><i style="background:#f1d84a"></i><i style="background:#e063c4"></i><i style="background:#3ccfd8"></i><i style="background:#f29a3c"></i><i style="background:#ffffff"></i><i style="background:#8a5be0"></i></div></div>
 </section>
 <footer>
 <div class="legal">Genius Palette Pro is an independent product. It is not affiliated with, endorsed by or sponsored by Electronic Theatre Controls, Inc. Eos is a trademark of Electronic Theatre Controls, Inc. GDTF is developed by MA Lighting, Robe and Vectorworks, who are not affiliated with this product. All other trademarks belong to their owners.</div>© 2026 Genius Palette Pro · <a href="https://www.geniuspalette.app">www.geniuspalette.app</a> · <a href="manual.pdf">Manual</a> · <a href="support.html">Support</a> · <a href="privacy.html">Privacy</a></footer>

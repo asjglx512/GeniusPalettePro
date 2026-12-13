@@ -55,9 +55,10 @@ P.append(
       "Untick any palette you do not need, with the tick in its corner. The total at the top right updates, and a red note appears if two palettes share a number.",
       "Click <b>Export Fixture</b> to export just this fixture."])
 + h("Numbering")
-+ '<p>Choose how palettes are numbered with the buttons beside the grid.</p>'
-+ li(["Pick <b>Flexi</b> or <b>Jump To</b> numbering. <b>Reset</b> returns to the defaults.",
-      "Clashes with existing numbers are found and moved clear."])
++ '<p>Set where numbers start in Settings (⌘,), under <b>Palette Steps</b> and <b>Gel Numbers</b>.</p>'
++ li(["Drag a palette to give it another number. <b>Reset</b> puts changed numbers back.",
+      "Clashes are flagged: <b>Move Duplicates Apart</b> fixes repeats, <b>Move Clear</b> those in your show file.",
+      "<b>Flexi</b> hides the empty numbers and <b>Jump To</b> goes to a number or name. Neither changes any numbers."])
 + fig("prev.jpg", "The Preview tab, with Flexi and Jump To beside the numbered grid.", "w48")
 + h("Export")
 + '<p>Click <b>Export Whole Show</b> at the bottom right to write the palettes as an Eos ASCII file, ready to load on the console.</p>')
@@ -135,7 +136,7 @@ P.append(
 + h("Macros")
 + '<p>Select <b>Macros</b> under Tools. Every macro sits on a numbered grid, 200 slots to a page, in blocks of five like the console.</p>'
 + li(["Click an empty slot to select it, and <b>double-click</b> it to make a new macro. Edit the label, mode and contents at the bottom.",
-      "<b>Flexi</b> keeps the numbers tidy and <b>Jump To</b> starts each range where you choose. The arrows beside them move between pages.",
+      "<b>Flexi</b> hides the empty numbers and <b>Jump To</b> goes to a macro number or name. Neither changes any numbers. The arrows beside them move between pages.",
       "Click a macro and press <b>Delete</b> or <b>Backspace</b>. A box asks first, and <b>Return</b> confirms. Undo brings it back.",
       "Import macros from an Eos ASCII file or with <b>Add From Archive</b>, then export the lot. Every macro on the page is exported."])
 + fig("macros.jpg", "The macro grid, with Flexi, Jump To and the page arrows on the right.", "w75")
