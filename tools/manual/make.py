@@ -60,7 +60,7 @@ P.append(
       "Clashes with existing numbers are found and moved clear."])
 + fig("prev.jpg", "The Preview tab, with Flexi and Jump To beside the numbered grid.", "w48")
 + h("Export")
-+ '<p>Click <b>Export Show</b> at the bottom right to write the palettes as an Eos ASCII file, ready to load on the console.</p>')
++ '<p>Click <b>Export Whole Show</b> at the bottom right to write the palettes as an Eos ASCII file, ready to load on the console.</p>')
 
 P.append(
  h("Fixtures From A Show File")
@@ -69,6 +69,7 @@ P.append(
       "Tick the fixtures you want, or <b>Select All</b>, and click <b>Add to Show</b>."])
 + li(["Only fixtures are read from the file. Your palettes are not changed.",
       "The venue\'s own fixtures carry a <b>CUSTOM</b> badge.",
+      "The line under each of these fixtures shows the show file it came from. To change it, double-click the fixture in the sidebar and edit <b>Show File Name</b>.",
       "Eos leaves gobo, color and animation wheel slots out of an ASCII file, so these come from the Eos library\'s copy of the fixture. Gobos you have swapped in the venue show the library\'s names and pictures."])
 + h("Whites And Color Mixes")
 + '<p>An LED fixture can make white in more than one way, so each gets its own palette.</p>'
@@ -78,20 +79,21 @@ P.append(
 + h("Display Names")
 + '<p>Give a parameter or a palette your own name, such as Cold White for a white chip. Double-click a palette on a fixture\'s page, or fill in <b>Display Name</b> in the fixture\'s properties (double-click it in the sidebar). The new name is shown in the app only. Exports keep the real names.</p>'
 + h("Templates")
-+ '<p>A template keeps your setup, including which palettes are ticked, the numbering and the screen layout, ready for the next show.</p>'
-+ li(["In Settings (⌘,), choose <b>Templates</b> and click <b>Save Current Setup</b>. <b>Apply</b> uses a template on the show you have open.",
-      "To start every new show from one, choose it in the template menu on the start screen, or click <b>Set as Default</b> in Settings."])
++ '<p>A template keeps your setup for the next show: palette steps, which palette groups are switched off, gel picks, numbering, Rig Check settings and the screen layout. It does not keep fixtures.</p>'
++ li(["In Settings (⌘,), choose <b>Templates</b> and click <b>Save As New Template</b>.",
+      "<b>Update</b> saves your current setup over a template. <b>Apply</b> uses a template on the show you have open.",
+      "To start every new show from one, click <b>Use For New Shows</b> beside it, or choose it in the template menu on the start screen."])
 )
 
 P.append(
  h("Rig Check: The Process")
 + '<p>A rig check is a cue list for each fixture type that steps through its colour, beam and focus so you can test every fixture before the show. You build one cue list per fixture type. Select <b>Rig Check</b> under Tools to start.</p>'
-+ ol(["<b>Pick a fixture type.</b> Click a fixture in the sidebar, or open Rig Check first and then click one. Either way you land on that fixture's rig check. Each type also has a tab above the cue grid, showing how many cues it has. A green dot on a tab means its channels are set.",
-      "<b>Enter its channels.</b> Type them in the Channels box, for example <b>1-50, 61</b>. Type <b>T</b> for thru, as on the Eos software: <b>1t10</b> becomes 1-10. A type with an orange dot has no channels yet and is left out of the export until you add them.",
++ ol(["<b>Pick a fixture type.</b> Choose it from the drop-down at the top of Rig Check, or click it in the sidebar. The drop-down shows how many cues each type has, with a green dot when its channels are set and an orange one when they are missing.",
+      "<b>Enter its channels.</b> The app asks for them when you add a fixture, for example <b>1-50, 61</b>. <b>T</b> means thru, as on the Eos software: <b>1t10</b> becomes 1-10. To change them, double-click the numbers at the top of Rig Check, or use Patch Overview. A type without channels is left out of the export.",
       "<b>Choose what to test.</b> Use the tabs at the top: Presets, Intensity Palettes, Focus Palettes, Color Palettes and Beam Palettes. Open a group such as Color Wheel to see its palettes.",
       "<b>Build the cues.</b> Drag a palette or preset into the cue grid below. Each tile in the grid is one cue, numbered in order. Drop it on a tile's edge to insert it between two tiles, or in the middle to join it to that cue.",
       "<b>Tidy the list.</b> Drag cues to reorder them. Click, Shift-click or Command-click to select several, then right-click to <b>Copy Cue</b>, <b>Paste Cues Here</b> or <b>Remove Cue</b>.",
-      "<b>Set the timing.</b> Double-click a cue to open its box and set the time, hang and a note. Press <b>Return</b> to set it and close the box. Click <b>Cue List Window</b> to set the whole list (see below).",
+      "<b>Set the timing.</b> Double-click a cue to set its time, hang and a note, then press <b>Return</b>. To change several at once, select them and double-click one. A cue that runs on by itself shows <b>H</b> for hang or <b>F</b> for follow, with the seconds.",
       "<b>Export.</b> Click <b>Export Rig Check</b> at the bottom right to write the cue lists for the console."])
 + '<p>Short of time? Click <b>Auto Rig Check</b> to build the whole list for you, then refine it.</p>'
 + fig("rig.jpg", "Rig Check for one fixture type. Palettes above, the cue grid below.")
@@ -111,13 +113,14 @@ P.append(
 + '<div class="side"><div><p>Click <b>Auto Rig Check</b> to build the whole list for one fixture.</p>'
 + li(["Pick a size: <b>Quick</b>, <b>Standard</b> or <b>Full</b>.",
       "Step through Intensity, Position, Colour and Beam and tick the cues you want.",
-      "On Review, set Cue Link to <b>Follow</b>, <b>Manual</b> or <b>Hang</b>.",
+      "On Review, enter the channel numbers, set <b>Next Cue</b> to <b>Hang</b> or <b>Manual GO</b>, and choose how the cue lists are linked.",
       "Click <b>Build Rig Check</b>. Cues already in the list are replaced."])
 + '<p>Every cue can be refined afterwards in the Cue List.</p></div><img src="auto.jpg" style="width:290px"></div>'
 + h("Cue List Window")
 + '<div class="side"><div><p>Click <b>Cue List Window</b> to see the rig check as an Eos-style cue list.</p>'
-+ li(["Set <b>Cue List</b> and <b>First Cue</b> numbers, and choose <b>Auto Intensity</b> or <b>Link Each List to the Next</b>.",
-      "Set time and Follow, Manual or Hang for <b>All Cues</b>, or edit any single cue.",
++ li(["Set <b>Cue List</b> and <b>First Cue</b> numbers, and choose <b>One Cue List for the Show</b> or <b>Link Each List to the Next</b>.",
+      "Set the time and hang for <b>All Cues</b>, choose <b>Manual GO</b>, or edit any single cue.",
+      "<b>Written As</b> writes the list with <b>Hang</b> or <b>Follow</b>. The timing is the same, and a follow's number includes the fade.",
       "Edit labels in the Label column. <b>Clear List</b> empties the list."])
 + '</div><img src="cuelist.jpg" style="width:300px"></div>'
 + h("Reference Pages")
@@ -128,7 +131,7 @@ P.append(
 + '<p>The Beam tab builds a palette for each beam function a fixture has. Each shows its pictures, names and numbers.</p>'
 + li(["Gobos are named from the Eos library, with a picture where one exists.",
       "Focus, Zoom, Iris and Frost are stepped in even percentages."])
-+ fig("beam.jpg", "Beam palettes for one fixture, here the Shutters group in ten percent steps.", "w55")
++ fig("beam.jpg", "Beam palettes for one fixture, here a gobo wheel with a picture of each gobo.", "w55")
 + h("Macros")
 + '<p>Select <b>Macros</b> under Tools. Every macro sits on a numbered grid, 200 slots to a page, in blocks of five like the console.</p>'
 + li(["Click an empty slot to select it, and <b>double-click</b> it to make a new macro. Edit the label, mode and contents at the bottom.",
@@ -142,7 +145,8 @@ P.append(
  h("Patch Overview")
 + '<p>Select <b>Patch Overview</b> under Tools to see every fixture type, channel and DMX address in one place.</p>'
 + li(["The type list shows each type's channels, units, DMX footprint, universe and address, where it ends and the next free address. Types with Eos color calibration data carry the calibration mark.",
-      "Type the universe and address into a row, or drag across the channels to patch them. Type <b>/</b> after the universe to move to the address, as on the console: <b>1</b>, <b>/</b>, <b>211</b>.",
+      "Type the universe and address into a row, then press <b>Return</b> or click away. Typing a universe for a type that is not patched puts it at the first free address. Type <b>/</b> after the universe to move to the address: <b>1</b>, <b>/</b>, <b>211</b>.",
+      "Or drag across the channels to patch them. The first free address is filled in for you.",
       "In channel boxes, <b>T</b> means thru: <b>11t20</b> becomes 11-20.",
       "The <b>DMX Addresses</b> grid shows one universe at a time. Use the arrows or type a universe number between them. Each fixture's first address has a bold outline, and any overlap is flagged.",
       "Click a fixture in the sidebar and its channels and addresses are highlighted."])
