@@ -157,6 +157,19 @@ P.append(
 + li(["Click <b>Import</b>, or drop a file on the drop zone. A show file can also bring in fixtures: tick the ones you want.",
       "Tick the items you want and click <b>Copy to Show</b>."])
 + note("<b>Tip.</b> Build the show once, check it in Preview, then export the show and the rig check together. Load the file on the console with the Eos ASCII import.")
+)
+P.append(
+h("iPad And iPhone")
++ '<p>Genius Palette Pro also runs on iPad and iPhone, and needs iPadOS or iOS 17 or later. A show is the same file on all three, so you can share it from one device and open it on another.</p>'
++ '<h3>iPad</h3>'
++ li(["The iPad has the same pages as the Mac, with the sidebar on the left and the title bar across the top. It works in landscape and portrait.",
+      "Tap <b>Select</b> to pick several palettes or cues, then <b>Add</b> to add one at a time or <b>Range</b> to take everything between two taps. Tap <b>Done</b> to finish.",
+      "Touch and hold a palette or fixture for its menu. Swipe a fixture in the sidebar to remove it.",
+      "The show menu in the title bar has Undo, Duplicate and backups, and <b>Share Show</b> sends the show file."])
++ '<h3>iPhone</h3>'
++ li(["The iPhone has Palettes, Rig Check, Auto Rig Check, Cue List, Patch, Macros, Archive and Preview.",
+      "Tap the show's name for Undo, Redo, Search, Duplicate and Revert to Backup.",
+      "<b>Add Fixtures</b> takes the Eos library and GDTF files, and <b>Archive</b> imports Eos ASCII files and Genius Palette Pro files from Files."])
 + '<h2 class="plain">Keeping In Touch</h2><p>Website: www.geniuspalette.app</p>'
 + '<p class="legal">Genius Palette Pro is an independent product. It is not affiliated with, endorsed by or sponsored by Electronic Theatre Controls, Inc. Eos is a trademark of Electronic Theatre Controls, Inc. GDTF is developed by MA Lighting, Robe and Vectorworks, who are not affiliated with this product. All other trademarks belong to their owners.</p>'
 )
