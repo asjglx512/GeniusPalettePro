@@ -4,32 +4,37 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy Policy · Genius Palette Pro</title>
+<meta name="description" content="Genius Palette Pro privacy policy.">
 <link rel="icon" href="favicon.png">
-<meta name="theme-color" content="#0b0c0f">
-<style>
+<meta name="theme-color" content="#fffdf8">
+<style>:root{--c:#c3e1fa;--t:#161412;--c2:#c3e1fa}
+:root{--ink:#161412;--card:#fffdf8;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+--cond:"Avenir Next Condensed","Helvetica Neue","Arial Narrow",sans-serif}
 *{box-sizing:border-box;margin:0}
-body{background:#0b0c0f;color:#f2f2f4;font:17px/1.65 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
-a{color:#f5a524;text-decoration:none}a:hover{text-decoration:underline}
-.wrap{max-width:760px;margin:0 auto;padding:0 28px}
-nav{display:flex;align-items:center;gap:12px;padding:22px 0;font-weight:700}
-nav img{width:58px;height:58px}
-nav span{flex:1}
-nav a{font-weight:500;font-size:15px}
-h1{font-size:40px;letter-spacing:-1px;margin:34px 0 8px}
-.date{color:#86868b;font-size:14px;margin-bottom:30px}
-h2{font-size:21px;margin:34px 0 8px}
-p,li{color:#b9bac0}
-p{margin-bottom:12px}
-ul{margin:0 0 12px 22px}
-.box{background:#15171c;border:1px solid #262932;border-radius:14px;padding:22px 26px;margin:20px 0}
-.box b{color:#f2f2f4}
-footer{border-top:1px solid #262932;margin-top:60px;padding:28px 0 40px;text-align:center;color:#86868b;font-size:14px}
+body{background:var(--card);color:var(--ink);font:18px/1.6 "Helvetica Neue",Arial,sans-serif}
+a{color:inherit}
+nav{max-width:1200px;margin:0 auto;display:flex;align-items:center;gap:26px;padding:20px 28px;font-size:15px}
+nav .home{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;margin-right:auto;text-decoration:none}
+nav img{width:40px;height:40px}
+nav a{text-decoration:none}nav a:hover{text-decoration:underline}
+.band{background:var(--c);color:var(--t);padding:48px 0 52px;margin-top:6px}
+.band div,.body,footer{max-width:760px;margin:0 auto;padding:0 28px}
+.band b{display:block;font:600 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;margin-bottom:10px}
+h1{font:700 clamp(46px,7vw,84px)/.98 var(--cond)}
+.body{padding-top:30px;padding-bottom:20px}
+.date{font:12px var(--mono);opacity:.65;margin-bottom:24px}
+h2{font:700 30px/1.1 var(--cond);margin:38px 0 10px}
+p{margin-bottom:13px}
+ul{margin:0 0 13px 22px;padding:0}li{margin-bottom:8px}
+.box{border-top:8px solid var(--c2);padding:16px 0 6px}
+footer{padding-top:28px;padding-bottom:46px;margin-top:30px;font:11px/1.6 var(--mono);opacity:.65}
+@media(max-width:600px){body{font-size:17px}nav{gap:14px;padding:16px 18px;font-size:14px}nav .home span{display:none}.band div,.body,footer{padding-left:18px;padding-right:18px}}
 </style>
 </head>
 <body>
-<div class="wrap">
-<nav><img src="icon-notile.png" alt=""><span>Genius Palette Pro</span><a href="/">Home</a><a href="support.html">Support</a><a href="privacy.html">Privacy</a></nav>
-<h1>Privacy Policy</h1>
+<nav><a class="home" href="index.html"><img src="icon-notile.png" alt=""><span>Genius Palette Pro</span></a><a href="manual.pdf">Manual</a><a href="support.html">Support</a><a href="privacy.html">Privacy</a></nav>
+<header class="band"><div><b>201 · Full C.T. Blue</b><h1>Privacy Policy</h1></div></header>
+<main class="body">
 <div class="date">Last updated 11 December 2026</div>
 <p>Genius Palette Pro is a Mac, iPad and iPhone app for building lighting console palettes. It does not ask you to create an account, and it contains no advertising, analytics or tracking. This policy explains what information the app and this website handle, why, and what your rights are.</p>
 
@@ -75,7 +80,7 @@ footer{border-top:1px solid #262932;margin-top:60px;padding:28px 0 40px;text-ali
 
 <h2>Contact</h2>
 <p>Questions about privacy, or a request about your information: <a href="mailto:support@geniuspalette.app">support@geniuspalette.app</a></p>
-<footer>© 2026 Genius Palette Pro · <a href="/">www.geniuspalette.app</a> · <a href="support.html">Support</a> · <a href="privacy.html">Privacy</a></footer>
-</div>
+</main>
+<footer>© 2026 Genius Palette Pro · <a href="index.html">www.geniuspalette.app</a> · <a href="manual.pdf">Manual</a> · <a href="support.html">Support</a> · <a href="privacy.html">Privacy</a></footer>
 </body>
 </html>
