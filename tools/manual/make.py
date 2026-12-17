@@ -11,7 +11,7 @@ def note(t): return f'<div class="note">{t}</div>'
 P = []  # pages
 
 P.append(
-'<p>Genius Palette Pro builds Colour and Beam palettes for every fixture in your show, numbers them for you, and exports them to an Eos console. It uses the Eos fixture library, with GDTF as a backup.</p>'
+'<p>Genius Palette Pro builds Colour and Beam palettes for every fixture in your show, numbers them for you, and gets them into Eos, as a file or over OSC. It uses the Eos fixture library, with GDTF as a backup.</p>'
 + h("Load The Eos Fixture Library")
 + '<p>Do this once. Genius Palette Pro reads fixture personalities and color calibration data from the Eos fixture library zip that ETC publishes. Leave the file zipped.</p>'
 + li(["On the start screen, or on a blank window, click <b>Load Eos Fixture Library</b>.",
@@ -44,13 +44,13 @@ P.append(
 P.append(
  h("Whole Show")
 + '<p>Select <b>Whole Show</b> in the sidebar. Three tabs sit at the top:</p>'
-+ li(["<b>Color</b> lists every colour palette for the show, built from each fixture's colour wheels, mixes, gels and CTO.",
++ li(["<b>Color</b> lists every colour palette for the show, built from each fixture's colour wheels, mixes, gels and CTC. CTC palettes are colour temperatures in Kelvin, the same on every fixture.",
       "<b>Beam</b> lists focus, zoom, iris, frost and gobo palettes, with gobo pictures.",
       "<b>Preview</b> shows the finished palette numbers, laid out as they will appear on the console."])
 + fig("whole.jpg", "Whole Show: the Color and Beam tabs, with Preview beside them.", "w48")
 + h("Work On One Fixture")
 + '<p>Click a fixture in the sidebar to see only its palettes. The header shows the fixture and its manufacturer.</p>'
-+ li(["Use the Color and Beam tabs, then the groups beneath them, such as Color Wheel, Color Mixes, CTO and Gel Colors. Each group shows how many palettes are ticked.",
++ li(["Use the Color and Beam tabs, then the groups beneath them, such as Color Wheel, Color Mixes, CTC and Gel Colors. Each group shows how many palettes are ticked.",
       "Click a palette to see what it sets, in the panel on the right. This does not tick or untick it.",
       "Untick any palette you do not need, with the tick in its corner. The total at the top right updates, and a red note appears if two palettes share a number.",
       "Click <b>Export Fixture</b> to export just this fixture."])
@@ -61,7 +61,7 @@ P.append(
       "<b>Flexi</b> hides the empty numbers and <b>Jump To</b> goes to a number or name. Neither changes any numbers."])
 + fig("prev.jpg", "The Preview tab, with Flexi and Jump To beside the numbered grid.", "w48")
 + h("Export")
-+ '<p>Click <b>Export Whole Show</b> at the bottom right to write the palettes as an Eos ASCII file, ready to load on the console.</p>')
++ '<p>Click <b>Export Whole Show</b> at the bottom right to write the palettes as an Eos ASCII file, ready to load on the console. To send them without a file, see Send To Eos.</p>')
 
 P.append(
  h("Fixtures From A Show File")
@@ -159,6 +159,55 @@ P.append(
 + note("<b>Tip.</b> Build the show once, check it in Preview, then export the show and the rig check together. Load the file on the console with the Eos ASCII import.")
 )
 P.append(
+ h("Connect To Eos")
++ '<p>Genius Palette Pro can talk to Eos over OSC, to read the show that is open and to send your work to it. You do not need this to use the app: everything can still go in an export file.</p>'
++ ol(["Put your Mac, iPad or iPhone on the same network as the console, and make sure OSC is switched on in Eos. For Eos running on the same Mac, the address is <b>127.0.0.1</b>.",
+      "Open Settings and choose <b>Console (OSC)</b>.",
+      "Enter the <b>Console IP Address</b>. <b>TCP Port</b> starts at 3037.",
+      "On a Mac or iPad, <b>User Number</b> is the Eos user the app works as when it sends. It starts at 98. Use a number nobody else is working as.",
+      "Click <b>Connect</b>. A green dot appears, with the show's name and what is in it: patch, cue lists, palettes, presets and macros. <b>Refresh</b> reads it again."])
++ h("Get From Eos")
++ '<p>Once connected, click <b>Choose What To Get</b>. Tick what you want and click <b>Add</b>. Nothing changes on Eos.</p>'
++ li(["<b>Fixtures</b> adds the patched fixtures to your show, with their channels and addresses. Check that each one is the right fixture and mode.",
+      "<b>Reference</b> adds focus palettes, intensity palettes and presets to the Reference pages, ready to use in Rig Check cues. Open a list to take just some of them.",
+      "<b>Numbers In Use</b> notes which palette, macro and cue list numbers are taken. A number of yours turns red when it would land on one. <b>Remove</b>, in Console (OSC), forgets them."])
++ note("<b>Try it on a spare show first.</b> Get From Eos only reads, but Send To Eos changes the show that is open on the console.")
+)
+
+P.append(
+ h("Send To Eos")
++ '<p>Before anything is sent, the app shows you what will go, which numbers are free and which are already taken on Eos. It asks before it replaces anything. Palettes and cues are recorded in Blind.</p>'
++ '<h3>Palettes And Gels</h3>'
++ li(["Right-click a palette or a gel (touch and hold on iPad) and choose <b>Send To Eos</b>. Change the number if you want to, then click <b>Send</b>. If the number is taken, the button says <b>Replace On Eos</b>.",
+      "For several at once, choose <b>Send All To Eos</b>, or on a Mac click <b>Send To Eos</b> at the bottom of the window. For the numbers already on Eos, choose <b>Skip</b> or <b>Replace On Eos</b>.",
+      "Palettes are recorded By Type, so the channel shown beside each fixture type needs to be patched on Eos first. The app tells you if it isn't."])
++ '<h3>Presets, Focus And Intensity Palettes</h3>'
++ li(["Right-click one on its Reference page and choose <b>Send To Eos</b>. If it is already on Eos, <b>Rename On Eos</b> gives it your name."])
++ '<h3>Macros</h3>'
++ li(["Right-click a macro and choose <b>Send To Eos</b>. The app types it into the Macro Editor for you and checks how it reads afterwards."])
++ '<h3>Patch</h3>'
++ li(["In <b>Patch Overview</b>, click <b>Send To Eos</b>. The app lists the channels it will patch, with any it can't and why. Channels already patched on Eos are left alone. On iPhone, the button is on the Patch page."])
++ '<h3>Rig Check</h3>'
++ li(["In Rig Check, click <b>Send To Eos</b>. You see each cue list, how many cues it has, and whether its number is free.",
+      "If the cues need channels or palettes that aren't on Eos yet, the app lists them and sends those first.",
+      "<b>Values That Won't Be Sent</b> lists anything that can't go over OSC. <b>Stop</b> ends a send part of the way through."])
++ note("<b>Not everything can go over OSC yet</b>, including some beam palettes and some macro commands. The app says which. Use Export for those.")
+)
+
+P.append(
+ h("Undo And Backups")
++ li(["<b>Undo</b> (⌘Z) takes back ticks, palette moves and names, channels, patching and Rig Check clears.",
+      "A show is backed up when you open it and every fifteen minutes while it changes. The last ten are kept.",
+      "To go back to one, choose <b>Revert To Backup</b> in the File menu on a Mac, or the show menu on iPad and iPhone. The show as it is now is backed up first.",
+      "<b>Duplicate Show</b> saves a copy under a new name."])
++ h("Search Everything")
++ '<p>Press <b>⌘K</b> to search the app and go straight to what you find. <b>⌘F</b> searches the fixtures in your show.</p>'
++ h("Workflow Mode")
++ '<p>Workflow mode turns the sidebar into four steps: Add Fixtures, Review Palettes, Rig Check and Export. Press <b>⇧⌘M</b>, or choose <b>Workflow</b> in Settings.</p>'
++ h("Personality Wizard")
++ '<p>If a fixture has a parameter on the wrong channel, or is missing one, open its properties and use the <b>Personality Wizard</b>. Set which Eos parameter is on which DMX channel, its home value and its slots, then click <b>Use This Personality</b>. The change is kept with the show, and <b>Reset to Library / GDTF</b> undoes it.</p>'
+)
+P.append(
 h("iPad And iPhone")
 + '<p>Genius Palette Pro also runs on iPad and iPhone, and needs iPadOS or iOS 17 or later. A show is the same file on all three, so you can share it from one device and open it on another.</p>'
 + '<h3>iPad</h3>'
@@ -169,7 +218,8 @@ h("iPad And iPhone")
 + '<h3>iPhone</h3>'
 + li(["The iPhone has Palettes, Rig Check, Auto Rig Check, Cue List, Patch, Macros, Archive and Preview.",
       "Tap the show's name for Undo, Redo, Search, Duplicate and Revert to Backup.",
-      "<b>Add Fixtures</b> takes the Eos library and GDTF files, and <b>Archive</b> imports Eos ASCII files and Genius Palette Pro files from Files."])
+      "<b>Add Fixtures</b> takes the Eos library and GDTF files, and <b>Archive</b> imports Eos ASCII files and Genius Palette Pro files from Files.",
+      "Settings has <b>Console (OSC)</b>, to connect to Eos and use Get From Eos, and the Patch page has <b>Send To Eos</b>."])
 + '<h2 class="plain">Keeping In Touch</h2><p>Website: www.geniuspalette.app</p>'
 + '<p class="legal">Genius Palette Pro is an independent product. It is not affiliated with, endorsed by or sponsored by Electronic Theatre Controls, Inc. Eos is a trademark of Electronic Theatre Controls, Inc. GDTF is developed by MA Lighting, Robe and Vectorworks, who are not affiliated with this product. All other trademarks belong to their owners.</p>'
 )
