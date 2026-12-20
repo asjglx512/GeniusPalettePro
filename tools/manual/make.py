@@ -53,7 +53,9 @@ page('<h1>Add Your Fixtures</h1>'
  + fig("addfix", "The fixture library. Search, or open a manufacturer.")
  + li(["Fixtures from the Eos library show an <b>EOS</b> badge. Fixtures from GDTF show <b>GDTF</b>. Use the Eos library first.",
        "A small colour mark beside a fixture means Eos color calibration data is held for it. Gel colors are worked out from that data and published Lee, Rosco and Gam data, so check them on the rig.",
-       "<b>Search Fixtures</b>, above the Add button, finds a fixture already in your show."]))
+       "<b>Search Fixtures</b>, above the Add button, finds a fixture already in your show."])
+ + '<h3>From The Console</h3>'
+ + '<p>Connected to Eos over OSC? Use <b>Get From Eos</b> and tick <b>Fixtures</b> to add the patched fixtures to your show, with their channels and addresses. See Chapter 5, Over OSC.</p>')
 
 page('<h1>From A Show File</h1>'
  + '<p>A fixture taken from an Eos ASCII show file keeps the show\'s own parameters and addressing, including fixtures your venue has made or edited.</p>'
