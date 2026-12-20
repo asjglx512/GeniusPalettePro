@@ -290,10 +290,10 @@ P[-1] += ('<h1>Keeping In Touch</h1><p>Website: www.geniuspalette.app<br>Support
 # ---------- cover and contents ----------
 names = ["L201","L104","L106","L128","L126","L120","L135"]
 fan = "".join(f'<span style="background:{c[3]};color:{c[4]};transform:rotate({(i-3)*12}deg)"><b>{c[2]}</b><small>Gel</small></span>' for i, c in enumerate(CH))
-cover = (f'<div class="cover"><div class="cn1"><img src="icon.png"><b>Genius Palette Pro</b><i>MANUAL</i></div>'
-         f'<div class="fan">{fan}<u></u></div><div class="h0">Instruction<br>Manual</div>'
+cover = ('<div class="cover"><img class="big" src="icon.png"><div class="h0">Genius Palette Pro<br>Instruction Manual</div>'
          '<p class="what">Colour and Beam palettes, rig checks and Eos export, for Mac, iPad and iPhone.</p>'
-         '<p class="fine">www.geniuspalette.app</p></div>')
+         '<p class="fine">www.geniuspalette.app</p></div>'
+         '<div class="rule big">' + "".join(f'<i style="background:{c[3]}"></i>' for c in CH) + '</div>')
 rows = "".join(f'<tr><td class="cn" style="background:{CH[i][3]};color:{CH[i][4]}">{CH[i][2]}</td><td class="ct">{t}</td><td class="cp">{p}</td></tr>' for i, (t, p) in enumerate(TOC))
 contents = ('<h1>Contents</h1><table class="toc">' + rows + '</table>'
   '<h3>How To Read This Manual</h3><p>Each chapter is a job, in the order you do it. Numbered marks on a picture match the numbered notes beneath it. Button names are in bold and match the app exactly.</p>')
@@ -332,13 +332,13 @@ figcaption{font:11.5px var(--mono);margin-top:6px}
 .note{border-top:7px solid var(--c);padding-top:9px;margin:16px 0}
 .legal{font:10.5px/1.5 var(--mono);opacity:.65}
 .phones{display:flex;justify-content:center;gap:12px;margin:12px 0;background:var(--c);border-radius:4mm;padding:6mm}.phones img{width:27%;border:5px solid var(--card);border-radius:14px;box-shadow:0 10px 24px rgba(0,0,0,.22)}
-.cover{padding-top:10mm}
+.cover{padding-top:62mm}.cover .big{width:46mm;height:46mm;border-radius:10mm;display:block}.rule.big{bottom:0;left:0;right:0;height:22mm}
 .cn1{display:flex;align-items:center;gap:10px}.cn1 img{width:38px;height:38px}.cn1 b{margin-right:auto;font-size:18px}
 .fan{position:relative;height:98mm;margin:6mm 0 2mm}
 .fan span{position:absolute;left:50%;bottom:10mm;width:30mm;height:88mm;margin-left:-15mm;border-radius:3mm 3mm 15mm 15mm;transform-origin:50% calc(100% - 11mm);padding:4mm 3mm;box-shadow:0 0 0 1px rgba(0,0,0,.12),-6px 4px 14px rgba(0,0,0,.16)}
 .fan span b{display:block;font:700 30px/1 var(--cond)}.fan span small{display:block;margin-top:3px;font:600 9px var(--mono);text-transform:uppercase;letter-spacing:.06em}
 .fan u{position:absolute;left:50%;bottom:14mm;width:9mm;height:9mm;margin-left:-4.5mm;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3bf,#c9a22f 55%,#7d6112);box-shadow:0 2px 5px rgba(0,0,0,.45)}
-.h0{font:700 76px/.98 var(--cond);margin-top:8mm}
+.h0{font:700 84px/.96 var(--cond);margin-top:16mm}
 .what{margin-top:7mm;max-width:28em}.fine{font:12px var(--mono);opacity:.6}
 table.toc{width:100%;border-collapse:collapse;margin:14px 0 20px;font-size:21px}
 .toc td{padding:10px 0;border-bottom:1.5px solid var(--ink)}
