@@ -2,7 +2,7 @@ import sys
 # Builds manual.html: an A4 PDF manual, one job per chapter. Pictures come from shots.py (img/).
 def li(items): return "<ul>" + "".join(f"<li>{i}</li>" for i in items) + "</ul>"
 def ol(items): return "<ol>" + "".join(f"<li>{i}</li>" for i in items) + "</ol>"
-def fig(src, cap="", cls=""): return f'<figure class="{cls}"><img src="img/{src}.jpg">' + (f'<figcaption>{cap}</figcaption>' if cap else '') + '</figure>'
+def fig(src, cap="", cls=""): return f'<figure class="{cls}"><div class="mat"><img src="img/{src}.jpg"></div>' + (f'<figcaption>{cap}</figcaption>' if cap else '') + '</figure>'
 def note(t): return f'<div class="note">{t}</div>'
 def key(items): return '<ol class="key">' + "".join(f"<li>{i}</li>" for i in items) + "</ol>"
 
@@ -18,11 +18,17 @@ CH = [
 ]
 def intro(n):
     c = CH[n-1]
-    return f'<div class="band" style="background:{c[3]};color:{c[4]}"><span class="bn">{c[2]}</span><span class="bt">Chapter {n}</span><b>{c[1]}</b></div>'
+    return (f'<div class="slab" style="background:{c[3]};color:{c[4]}"><div class="tag"><b>{c[2]}</b><small>Chapter {n}</small></div>'
+            f'<div class="st">{c[1]}</div></div>')
 
 P = []
 TOC = []
+CUR = [CH[0]]
+COLS = []
 def page(body, toc=None):
+    if body.startswith('<div class="slab"'):
+        CUR[0] = CH[int(body.split("Chapter ")[1].split("<")[0]) - 1]
+    COLS.append(CUR[0])
     P.append(body)
     if toc: TOC.append((toc, len(P) + 2))
 
@@ -282,54 +288,68 @@ P[-1] += ('<h1>Keeping In Touch</h1><p>Website: www.geniuspalette.app<br>Support
  + '<p class="legal">Genius Palette Pro is an independent product. It is not affiliated with, endorsed by or sponsored by Electronic Theatre Controls, Inc. Eos is a trademark of Electronic Theatre Controls, Inc. GDTF is developed by MA Lighting, Robe and Vectorworks, who are not affiliated with this product. All other trademarks belong to their owners.</p>')
 
 # ---------- cover and contents ----------
-fan = "".join(f'<i style="background:{c[3]};transform:rotate({(i-3)*9}deg)"><b style="color:{c[4]}">{c[2]}</b></i>' for i, c in enumerate(CH))
-cover = (f'<div class="cover"><img src="icon.png"><div class="fan">{fan}</div><div class="h0">Genius Palette Pro</div><p class="sub">Instruction Manual</p>'
-         '<p class="what">Colour and Beam palettes, rig checks and Eos export, for Mac, iPad and iPhone.</p></div>')
-rows = "".join(f'<tr><td><span class="sw" style="background:{CH[i][3]}"></span></td><td class="cn">{CH[i][2]}</td><td class="ct">{t}</td><td class="cp">{p}</td></tr>' for i, (t, p) in enumerate(TOC))
-contents = ('<div class="top"></div><h1>Contents</h1><table class="toc">' + rows + '</table>'
+names = ["L201","L104","L106","L128","L126","L120","L135"]
+fan = "".join(f'<span style="background:{c[3]};color:{c[4]};transform:rotate({(i-3)*12}deg)"><b>{c[2]}</b><small>Gel</small></span>' for i, c in enumerate(CH))
+cover = (f'<div class="cover"><div class="cn1"><img src="icon.png"><b>Genius Palette Pro</b><i>MANUAL</i></div>'
+         f'<div class="fan">{fan}<u></u></div><div class="h0">Instruction<br>Manual</div>'
+         '<p class="what">Colour and Beam palettes, rig checks and Eos export, for Mac, iPad and iPhone.</p>'
+         '<p class="fine">www.geniuspalette.app</p></div>')
+rows = "".join(f'<tr><td class="cn" style="background:{CH[i][3]};color:{CH[i][4]}">{CH[i][2]}</td><td class="ct">{t}</td><td class="cp">{p}</td></tr>' for i, (t, p) in enumerate(TOC))
+contents = ('<h1>Contents</h1><table class="toc">' + rows + '</table>'
   '<h3>How To Read This Manual</h3><p>Each chapter is a job, in the order you do it. Numbered marks on a picture match the numbered notes beneath it. Button names are in bold and match the app exactly.</p>')
-P.insert(0, contents)
-P.insert(0, cover)
+P.insert(0, contents); COLS.insert(0, CH[0])
+P.insert(0, cover); COLS.insert(0, CH[0])
 
 N = len(P)
 css = """
 @page{size:A4;margin:0}
 *{box-sizing:border-box}
-body{margin:0;font:17.5px/1.55 "Helvetica Neue",Helvetica,Arial,sans-serif;color:#1d1d1d}
-.page{width:210mm;height:297mm;padding:0 19mm;position:relative;overflow:hidden;page-break-after:always;background:#fffdf8}
+:root{--ink:#161412;--card:#fffdf8;--mono:ui-monospace,"SF Mono",Menlo,monospace;--cond:"Avenir Next Condensed","Helvetica Neue","Arial Narrow",sans-serif}
+body{margin:0;font:17.5px/1.5 "Helvetica Neue",Arial,sans-serif;color:var(--ink)}
+.page{width:210mm;height:297mm;padding:0 19mm;position:relative;overflow:hidden;page-break-after:always;background:var(--card)}
 .page:last-child{page-break-after:auto}
-.ft{position:absolute;left:19mm;right:19mm;bottom:9mm;display:flex;justify-content:space-between;color:#8a8a8a;font-size:11px;border-top:1px solid #ddd;padding-top:6px}
-.band{margin:0 -19mm 6mm;padding:9mm 19mm 7mm;display:flex;align-items:baseline;gap:14px}
-.band .bn{font:700 34px "Avenir Next Condensed","Helvetica Neue",sans-serif;letter-spacing:-.5px}
-.band .bt{font-size:13px;text-transform:uppercase;letter-spacing:.14em;opacity:.8}
-.band b{font:700 30px "Avenir Next Condensed","Helvetica Neue",sans-serif;margin-left:auto}
-.top{height:12mm}
-h1{font:700 31px/1.1 "Avenir Next Condensed","Helvetica Neue",sans-serif;margin:20px 0 8px;letter-spacing:-.3px}
+.hd{display:flex;align-items:center;gap:9px;padding:9mm 0 5mm;font-size:13px}
+.hd img{width:24px;height:24px}.hd b{margin-right:auto;font-size:14px}
+.hd i,.cn1 i{font:600 10px var(--mono);font-style:normal;letter-spacing:.12em;border:1.5px solid var(--ink);border-radius:20px;padding:2px 8px}
+.rule{position:absolute;left:19mm;right:19mm;bottom:14mm;display:flex;height:6px}.rule i{flex:1}
+.ft{position:absolute;left:19mm;right:19mm;bottom:8mm;display:flex;justify-content:space-between;font:10.5px var(--mono);opacity:.6}
+.slab{margin:0 -19mm 4mm;padding:11mm 19mm 10mm;display:flex;align-items:flex-end;justify-content:space-between;gap:10mm}
+.tag b{display:block;font:700 92px/.82 var(--cond)}
+.tag small{display:block;margin-top:10px;font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.1em}
+.st{font:700 46px/1 var(--cond);text-align:right}
+h1{font:700 34px/1.02 var(--cond);margin:20px 0 8px}
 h3{font-size:19px;margin:15px 0 4px}
 p{margin:7px 0}ul,ol{margin:7px 0;padding-left:22px}li{margin:5px 0}
-ul li::marker{color:#e8920c}
+ul li::marker{color:var(--ink)}
 ol.key{list-style:none;padding:0;counter-reset:k;margin:10px 0}
-ol.key li{counter-increment:k;position:relative;padding-left:36px;margin:7px 0}
-ol.key li::before{content:counter(k);position:absolute;left:0;top:1px;width:23px;height:23px;border-radius:50%;background:#e8920c;color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
-figure{margin:12px 0}figure img{width:100%;border:1px solid #d8d4c8;border-radius:6px;display:block}figure.w80{width:80%}
-figcaption{color:#777;font-size:12px;margin-top:5px}
-.note{background:#fdf3e3;border-left:4px solid #e8920c;padding:10px 14px;margin:12px 0;border-radius:2px}
-.legal{color:#777;font-size:11px}
-.phones{display:flex;gap:14px;margin:12px 0}.phones img{width:31%;border:1px solid #d8d4c8;border-radius:10px}
-.cover{text-align:center;padding-top:52mm}.cover img{width:34mm;border-radius:8mm}
-.fan{height:70mm;position:relative;margin:12mm auto 6mm;width:120mm}
-.fan i{position:absolute;left:50%;bottom:0;width:22mm;height:62mm;margin-left:-11mm;transform-origin:50% 100%;border-radius:3mm;display:flex;align-items:flex-start;justify-content:center;padding-top:5mm;box-shadow:0 1px 4px rgba(0,0,0,.2)}
-.fan i b{font:700 15px "Avenir Next Condensed",sans-serif}
-.h0{font:700 54px/1 "Avenir Next Condensed","Helvetica Neue",sans-serif;letter-spacing:-1px}
-.sub{font-size:22px;color:#555;margin:8px 0}.what{color:#777;max-width:110mm;margin:14px auto}
-table.toc{width:100%;border-collapse:collapse;margin:10px 0 14px;font-size:17px}
-.toc td{padding:9px 0;border-bottom:1px solid #e6e1d4}.toc .sw{display:block;width:20px;height:20px;border-radius:4px}
-.toc .cn{font:600 13px Menlo,monospace;color:#777;width:50px;padding-left:12px}.toc .cp{text-align:right;color:#777;width:40px}
+ol.key li{counter-increment:k;position:relative;padding-left:38px;margin:8px 0}
+ol.key li::before{content:counter(k);position:absolute;left:0;top:0;width:27px;height:27px;border-radius:50%;background:var(--ink);color:#fff;border:2px solid #fff;box-shadow:0 0 0 1px var(--ink);font:700 14px var(--cond);display:flex;align-items:center;justify-content:center}
+figure{margin:12px 0}
+.mat{background:var(--c);border-radius:4mm;padding:6mm}
+figure img{width:100%;display:block;border:5px solid var(--card);border-radius:11px;box-shadow:0 10px 24px rgba(0,0,0,.22)}
+figure.w80{width:80%}
+figcaption{font:11.5px var(--mono);margin-top:6px}
+.note{border-top:7px solid var(--c);padding-top:9px;margin:16px 0}
+.legal{font:10.5px/1.5 var(--mono);opacity:.65}
+.phones{display:flex;justify-content:center;gap:12px;margin:12px 0;background:var(--c);border-radius:4mm;padding:6mm}.phones img{width:27%;border:5px solid var(--card);border-radius:14px;box-shadow:0 10px 24px rgba(0,0,0,.22)}
+.cover{padding-top:10mm}
+.cn1{display:flex;align-items:center;gap:10px}.cn1 img{width:38px;height:38px}.cn1 b{margin-right:auto;font-size:18px}
+.fan{position:relative;height:98mm;margin:6mm 0 2mm}
+.fan span{position:absolute;left:50%;bottom:10mm;width:30mm;height:88mm;margin-left:-15mm;border-radius:3mm 3mm 15mm 15mm;transform-origin:50% calc(100% - 11mm);padding:4mm 3mm;box-shadow:0 0 0 1px rgba(0,0,0,.12),-6px 4px 14px rgba(0,0,0,.16)}
+.fan span b{display:block;font:700 30px/1 var(--cond)}.fan span small{display:block;margin-top:3px;font:600 9px var(--mono);text-transform:uppercase;letter-spacing:.06em}
+.fan u{position:absolute;left:50%;bottom:14mm;width:9mm;height:9mm;margin-left:-4.5mm;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3bf,#c9a22f 55%,#7d6112);box-shadow:0 2px 5px rgba(0,0,0,.45)}
+.h0{font:700 76px/.98 var(--cond);margin-top:8mm}
+.what{margin-top:7mm;max-width:28em}.fine{font:12px var(--mono);opacity:.6}
+table.toc{width:100%;border-collapse:collapse;margin:14px 0 20px;font-size:21px}
+.toc td{padding:10px 0;border-bottom:1.5px solid var(--ink)}
+.toc .cn{font:700 28px var(--cond);width:22mm;text-align:center;border-bottom:1.5px solid var(--ink)}.toc .ct{padding-left:14px;font-weight:600}.toc .cp{text-align:right;font:14px var(--mono)}
 """
+rule = '<div class="rule">' + "".join(f'<i style="background:{c[3]}"></i>' for c in CH) + '</div>'
 out = ["<!doctype html><meta charset=utf-8><title>Genius Palette Pro Instruction Manual</title><style>" + css + "</style>"]
 for i, body in enumerate(P, 1):
-    top = '' if body.startswith('<div class="band"') or body.startswith('<div class="top"') or i == 1 else '<div class="top"></div>'
-    foot = '' if i == 1 else f'<div class="ft"><span>Genius Palette Pro · Instruction Manual</span><span>Page {i} of {N}</span></div>'
-    out.append(f'<div class="page">{top}{body}{foot}</div>')
+    c = COLS[i-1]
+    hd = '' if i == 1 or body.startswith('<div class="slab"') else '<div class="hd"><img src="icon.png"><b>Genius Palette Pro</b><i>MANUAL</i></div>'
+    foot = '' if i == 1 else f'{rule}<div class="ft"><span>Genius Palette Pro · Instruction Manual</span><span>Page {i} of {N}</span></div>'
+    out.append(f'<div class="page" style="--c:{c[3]}">{hd}{body}{foot}</div>')
 open("manual.html", "w").write("".join(out))
 print(N)

@@ -34,7 +34,7 @@ for f, (name, crop, marks) in SPEC.items():
     dr = ImageDraw.Draw(im)
     r = 38 if im.width > 2000 else 30
     for i, (x, y) in enumerate(marks, 1):
-        dr.ellipse((x-r, y-r, x+r, y+r), fill="#e8920c", outline="white", width=6)
+        dr.ellipse((x-r, y-r, x+r, y+r), fill="#161412", outline="white", width=6)
         dr.text((x, y-2), str(i), font=F, fill="white", anchor="mm")
     w = 1900 if im.width > im.height else 760
     im = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
