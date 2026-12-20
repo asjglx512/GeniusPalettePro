@@ -27,6 +27,20 @@ h2{font:700 30px/1.1 var(--cond);margin:38px 0 10px}
 p{margin-bottom:13px}
 ul{margin:0 0 13px 22px;padding:0}li{margin-bottom:8px}
 .box{border-top:8px solid var(--c2);padding:16px 0 6px}
+.man{display:flex;align-items:center;gap:18px;background:#161412;color:#fffdf8;padding:20px 24px;text-decoration:none;margin:6px 0 0}
+.man b{font:700 28px/1.1 var(--cond);display:block}.man span{font:12px var(--mono);opacity:.75}.man i{margin-left:auto;font:600 13px var(--mono);font-style:normal;letter-spacing:.08em;text-transform:uppercase;color:#ff50b4;white-space:nowrap}
+.man:hover i{text-decoration:underline}
+form{border-top:8px solid var(--c2);padding-top:18px;display:grid;gap:14px}
+label{display:grid;gap:5px;font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+input,textarea{font:18px "Helvetica Neue",Arial,sans-serif;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:0;padding:10px 12px;width:100%}
+textarea{min-height:150px;resize:vertical}
+input:focus,textarea:focus{outline:3px solid var(--c);outline-offset:0}
+button{justify-self:start;font:700 20px var(--cond);letter-spacing:.02em;background:var(--ink);color:var(--card);border:0;padding:13px 30px;cursor:pointer}
+button:hover{background:var(--c);color:var(--ink)}button:disabled{opacity:.5;cursor:wait}
+.hp{position:absolute;left:-9999px;height:0;overflow:hidden}
+#out{font-weight:700;min-height:1.6em}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:600px){.two{grid-template-columns:1fr}.man{flex-wrap:wrap}.man i{margin-left:0}}
 footer{padding-top:28px;padding-bottom:46px;margin-top:30px;font:11px/1.6 var(--mono);opacity:.65}
 @media(max-width:600px){body{font-size:17px}nav{gap:14px;padding:16px 18px;font-size:14px}nav .home span{display:none}.band div,.body,footer{padding-left:18px;padding-right:18px}}
 </style>
@@ -35,27 +49,47 @@ footer{padding-top:28px;padding-bottom:46px;margin-top:30px;font:11px/1.6 var(--
 <nav><a class="home" href="index.html"><img src="icon-notile.png" alt=""><span>Genius Palette Pro</span></a><a href="manual.pdf">Manual</a><a href="support.html">Support</a><a href="privacy.html">Privacy</a></nav>
 <header class="band"><div><b>128 · Bright Pink</b><h1>Support</h1></div></header>
 <main class="body">
-<div class="box"><b>Email:</b> <a href="mailto:support@geniuspalette.app">support@geniuspalette.app</a><br>We aim to reply within a few working days.</div>
+<div class="box">Support is by email, and we aim to reply within a few working days. The manual answers most questions straight away.</div>
 
-<h2>When you write to us</h2>
-<p>These details help us find the problem quickly:</p>
-<ul>
-<li>The app version and build number, shown in About Genius Palette Pro.</li>
-<li>Your macOS, iPadOS or iOS version.</li>
-<li>Your Eos version, and the fixture types involved.</li>
-<li>What you did, what you expected and what happened. A screenshot helps.</li>
-</ul>
+<a class="man" href="manual.pdf"><div><b>Instruction Manual</b><span>PDF · 12 pages · Mac, iPad and iPhone</span></div><i>Open It →</i></a>
 
 <h2>Common questions</h2>
-<p><b>Where is the manual?</b> <a href="manual.pdf">Download the instruction manual (PDF)</a>. It covers loading the fixture library, GDTF Share, the Rig Check process, and connecting to Eos.</p>
 <p><b>What do I need?</b> A Mac running macOS 14 or later, or an iPad or iPhone running iPadOS or iOS 17 or later, and an Eos fixture library (the Eos library zip from ETC) or GDTF fixture files.</p>
 <p><b>How do I get my palettes into Eos?</b> Use Export to create an ASCII file, then import it on the console or in Eos Offline. Or connect to Eos over OSC and use Send To Eos for the patch, palettes, macros and rig check cue lists. The manual covers both.</p>
 <p><b>How do I bring back items from a previous show?</b> Use the Archive page. Import an Eos ASCII file there, then choose Copy to Show to place items without overwriting what you already have.</p>
 <p><b>My show file won't open on another computer.</b> Show files use the .gpp extension. Open them from within the app or by double-clicking, and make sure both computers run a current version.</p>
 
+<h2>Contact Us</h2>
+<form id="f" action="https://api.web3forms.com/submit" method="POST">
+<input type="hidden" name="access_key" value="0d2a04f9-445c-4178-a6d4-73e8baf9b110">
+<input type="hidden" name="subject" value="Genius Palette Pro Support">
+<input type="hidden" name="from_name" value="Genius Palette Pro Website">
+<input class="hp" type="checkbox" name="botcheck" tabindex="-1" autocomplete="off">
+<div class="two"><label>Name<input type="text" name="name" required autocomplete="name"></label>
+<label>Email<input type="email" name="email" required autocomplete="email"></label></div>
+<label>App Version And Device<input type="text" name="version"></label>
+<label>Message<textarea name="message" required></textarea></label>
+<button type="submit">Send</button>
+<div id="out" role="status"></div>
+</form>
+<p style="margin-top:14px">Helpful to include: the app version and build from About Genius Palette Pro, your macOS, iPadOS or iOS version, your Eos version and the fixture types involved, and what you did, what you expected and what happened. A screenshot helps, so reply to our answer with one.</p>
+<p>Prefer email? <a href="mailto:support@geniuspalette.app">support@geniuspalette.app</a></p>
+
 <h2>Not affiliated</h2>
 <p>Genius Palette Pro is an independent product. It is not affiliated with, endorsed by or sponsored by Electronic Theatre Controls, Inc. Eos is a trademark of Electronic Theatre Controls, Inc.</p>
 </main>
+<script>
+document.getElementById('f').addEventListener('submit',async function(e){
+ e.preventDefault();var f=this,o=document.getElementById('out'),b=f.querySelector('button');
+ b.disabled=true;o.textContent='Sending…';
+ try{var r=await fetch(f.action,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(f)))});
+  var j=await r.json();
+  if(j.success){o.textContent='Thank you. We have your message and will reply by email.';f.reset();}
+  else{o.textContent='That did not send. Please email support@geniuspalette.app instead.';}
+ }catch(x){o.textContent='That did not send. Please email support@geniuspalette.app instead.';}
+ b.disabled=false;
+});
+</script>
 <footer>© 2026 Genius Palette Pro · <a href="index.html">www.geniuspalette.app</a> · <a href="manual.pdf">Manual</a> · <a href="support.html">Support</a> · <a href="privacy.html">Privacy</a></footer>
 </body>
 </html>
